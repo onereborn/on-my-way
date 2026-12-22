@@ -8,11 +8,11 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, NaiveDatetime, model_validator
 
 from places import router as places_router
+from routes import router as routes_router
 
 app = FastAPI(title="OnMyWay")
 app.include_router(places_router)
-
-DATABASE = Path(__file__).with_name("onmyway.db")
+app.include_router(routes_router)
 
 
 # ---------- What an event looks like ----------
