@@ -2,6 +2,19 @@
 
 Two people work on this repo, each with their own AI assistant. These rules stop the work clashing.
 
+## Start of every chat
+Do this without being asked, before other work:
+1. Run `git fetch` and check the branch. If it is missing commits from `origin/main`, say so and offer to bring them in (commit first, then `git pull origin main`).
+2. Read `backend/main.py` from `origin/main` (`git show origin/main:backend/main.py`). It is the source of truth for which `/api/` addresses exist, what to send and what comes back.
+3. Tell your person in a line or two what is new and what the website does not use yet.
+
+## Keeping the front end and back end working together
+- Front end: if an `/api/` address exists for something, use it. Do not use made-up data or repeat its calculation in TypeScript. Use made-up data only for something the backend cannot do yet, and say so.
+- Front end: call addresses starting with `/api/`, not `localhost:8000`. Show a clear message if the backend is off or returns an error.
+- Send times like `2027-01-08T09:00`, in local time with no time zone.
+- Back end: do not rename, remove or change what an existing address accepts or returns without both people agreeing. Adding new ones is fine.
+- Before a pull request that touches both sides' connection, run the website and backend together and try the feature.
+
 ## Before editing
 - Run `git fetch` and `git status`. Never edit on `main`: start a new branch from the latest `origin/main`.
 - Run `git branch -r` and check whether the other person's branch already changes the files you need.
@@ -12,7 +25,7 @@ Two people work on this repo, each with their own AI assistant. These rules stop
 |---|---|
 | onereborn (Python) | `backend/` |
 | c0dksq (TypeScript) | `app/`, `public/` |
-| Shared | `app/types.ts`, `package.json`, `next.config.ts`, `README.md`, this file |
+| Shared | `app/types.ts`, `package.json`, `next.config.ts`, `README.md`, `CLAUDE.md`, this file |
 
 - Only edit files owned by the person you are working for. If you need a change elsewhere, stop and ask them.
 - Agree with the other person before changing a shared file, and merge that change on its own.
