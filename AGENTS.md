@@ -11,7 +11,7 @@ Two people work on this repo, each with their own AI assistant. These rules stop
 | Person | Files |
 |---|---|
 | onereborn (Python) | `backend/` |
-| c0dasq (TypeScript) | `app/`, `public/` |
+| c0dksq (TypeScript) | `app/`, `public/` |
 | Shared | `app/types.ts`, `package.json`, `next.config.ts`, `README.md`, this file |
 
 - Only edit files owned by the person you are working for. If you need a change elsewhere, stop and ask them.
