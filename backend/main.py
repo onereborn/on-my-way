@@ -1,13 +1,15 @@
 import sqlite3
 from contextlib import closing
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, NaiveDatetime, model_validator
 
 from places import router as places_router
+from routes import get_route
 from routes import router as routes_router
 
 app = FastAPI(title="OnMyWay")
@@ -26,11 +28,15 @@ class NewEvent(BaseModel):
     end: NaiveDatetime | None = None
     travelMinutes: int = Field(ge=0)
     readyMinutes: int = Field(ge=0)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
 
     @model_validator(mode="after")
-    def check_end(self):
+    def check_event(self):
         if self.end is not None and self.end <= self.start:
             raise ValueError("end must be after start")
+        if (self.lat is None) != (self.lng is None):
+            raise ValueError("send both lat and lng, or neither")
         return self
 
 
@@ -61,17 +67,22 @@ def create_table():
                 start TEXT NOT NULL,
                 "end" TEXT,
                 travelMinutes INTEGER NOT NULL,
-                readyMinutes INTEGER NOT NULL
+                readyMinutes INTEGER NOT NULL,
+                lat REAL,
+                lng REAL
             )
             """
         )
+        # Databases made before the map don't have these columns yet.
+        columns = [row["name"] for row in db.execute("PRAGMA table_info(events)")]
+        for column in ("lat", "lng"):
+            if column not in columns:
+                db.execute(f"ALTER TABLE events ADD COLUMN {column} REAL")
 
 
 def to_event(row: sqlite3.Row) -> dict:
-    event = dict(row)
-    if event["end"] is None:
-        del event["end"]
-    return event
+    # Leave out anything that was never filled in.
+    return {name: value for name, value in dict(row).items() if value is not None}
 
 
 create_table()
@@ -153,7 +164,11 @@ def add_event(event: NewEvent):
     event_id = str(uuid4())
     with closing(connect()) as db, db:
         db.execute(
-            "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?)",
+            """
+            INSERT INTO events
+                (id, title, place, start, "end", travelMinutes, readyMinutes, lat, lng)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
             (
                 event_id,
                 event.title,
@@ -162,6 +177,8 @@ def add_event(event: NewEvent):
                 to_text(event.end) if event.end else None,
                 event.travelMinutes,
                 event.readyMinutes,
+                event.lat,
+                event.lng,
             ),
         )
         row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
@@ -174,3 +191,23 @@ def delete_event(event_id: str):
         deleted = db.execute("DELETE FROM events WHERE id = ?", (event_id,)).rowcount
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Event not found")
+
+
+@app.get("/api/events/{event_id}/trip")
+def get_trip(
+    event_id: str,
+    fromLat: float = Query(ge=-90, le=90),
+    fromLng: float = Query(ge=-180, le=180),
+    mode: Literal["walk", "bike", "drive"] = "walk",
+):
+    with closing(connect()) as db:
+        row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    if row["lat"] is None:
+        raise HTTPException(status_code=400, detail="This event has no spot on the map")
+
+    route = get_route(fromLat, fromLng, row["lat"], row["lng"], mode)
+    start = datetime.fromisoformat(row["start"])
+    leave_time = leave_by(start, route["minutes"], row["readyMinutes"])
+    return {"leaveBy": to_text(leave_time), **route}
