@@ -3,6 +3,7 @@
 Two people work on this repo, each with their own AI assistant. These rules stop the work clashing.
 
 ## Before editing
+- Read `ROADMAP.md` at the start of every task and follow it. Say which step the task belongs to, and warn your person if it isn't on the roadmap or skips ahead.
 - Run `git fetch` and `git status`. Never edit on `main`: start a new branch from the latest `origin/main`.
 - Run `git branch -r` and check whether the other person's branch already changes the files you need.
 - One feature per branch, and only one person on a branch.
@@ -12,7 +13,7 @@ Two people work on this repo, each with their own AI assistant. These rules stop
 |---|---|
 | onereborn (Python) | `backend/` |
 | c0dksq (TypeScript) | `app/`, `public/` |
-| Shared | `app/types.ts`, `package.json`, `next.config.ts`, `README.md`, this file |
+| Shared | `app/types.ts`, `package.json`, `next.config.ts`, `README.md`, `ROADMAP.md`, this file |
 
 - Only edit files owned by the person you are working for. If you need a change elsewhere, stop and ask them.
 - Agree with the other person before changing a shared file, and merge that change on its own.
