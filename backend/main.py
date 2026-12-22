@@ -14,6 +14,8 @@ app = FastAPI(title="OnMyWay")
 app.include_router(places_router)
 app.include_router(routes_router)
 
+DATABASE = Path(__file__).with_name("onmyway.db")
+
 
 # ---------- What an event looks like ----------
 
