@@ -11,7 +11,7 @@ Two people work on this repo, each with their own AI assistant. These rules stop
 | Person | Files |
 |---|---|
 | onereborn (Python) | `backend/` |
-| Teammate (TypeScript) | `app/`, `public/` |
+| c0dksq (TypeScript) | `app/`, `public/` |
 | Shared | `app/types.ts`, `package.json`, `next.config.ts`, `README.md`, this file |
 
 - Only edit files owned by the person you are working for. If you need a change elsewhere, stop and ask them.
@@ -24,7 +24,6 @@ Two people work on this repo, each with their own AI assistant. These rules stop
 - `app/types.ts` is the agreed shape of an event. Python models must use the same field names.
 
 ## How to work
-- The team is writing this app themselves. Explain and give hints, and only write features when asked.
 - Keep changes small. Read only the files you need, and do not add packages without asking.
 - Before a pull request, run `npm run lint` and `npm run build` for website changes, and check the backend starts for Python changes.
 - Never force-push, delete a branch or merge to `main` unless your person asks.
