@@ -1,22 +1,66 @@
-import EventCard from "./EventCard";
-import type { CalendarEvent } from "./types";
+import Planner from "./Planner";
 
-// Made-up data until the page is connected to /api/leave-by.
-const sampleEvent: CalendarEvent = {
-  id: "1",
-  title: "Biology study group",
-  place: "Central Library, Room 204",
-  start: "2027-01-08T09:00",
-  travelMinutes: 20,
-  readyMinutes: 10,
-};
-const sampleLeaveBy = "2027-01-08T08:30";
+// Rough layout from the first sketch. Black, white and grey only:
+// colours, fonts and content come from the final design.
+const line = "border-neutral-400";
 
 export default function Home() {
   return (
-    <main className="p-8">
-      <h1 className="mb-6 text-3xl font-bold">OnMyWay</h1>
-      <EventCard event={sampleEvent} leaveBy={sampleLeaveBy} />
+    <main className="flex h-dvh bg-white text-black">
+      <h1 className="sr-only">OnMyWay</h1>
+
+      <div className={`flex w-1/2 flex-col border-r ${line}`}>
+        <header
+          className={`flex h-[9%] shrink-0 items-center gap-4 border-b px-4 ${line}`}
+        >
+          <div className={`mr-auto border px-3 py-1 ${line}`}>Logo</div>
+          <div className={`border p-1 ${line}`}>
+            <Icon label="Two people">
+              <circle cx="8" cy="7" r="3" />
+              <path d="M2 20c0-5 2-8 6-8s6 3 6 8" />
+              <circle cx="17" cy="7" r="3" />
+              <path d="M15 12.300c4-1 7 2 7 7.700" />
+            </Icon>
+          </div>
+          <Icon label="One person">
+            <circle cx="12" cy="7" r="3" />
+            <path d="M6 20c0-5 2-8 6-8s6 3 6 8" />
+          </Icon>
+          <Icon label="Bell">
+            <path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z" />
+            <path d="M10 20h4" />
+          </Icon>
+          <Icon label="Menu">
+            <path d="M2 6h20M8 12h14M13 18h9" />
+          </Icon>
+        </header>
+
+        <Planner />
+      </div>
+
+      <section className="flex w-1/2 items-center justify-center">
+        <h2>Map</h2>
+      </section>
     </main>
+  );
+}
+
+function Icon({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox="0 0 24 24"
+      className="size-6 fill-none stroke-current"
+      strokeWidth="1.5"
+    >
+      {children}
+    </svg>
   );
 }
