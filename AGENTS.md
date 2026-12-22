@@ -10,17 +10,23 @@ Two people work on this repo, each with their own AI assistant. These rules stop
 ## Who owns what
 | Person | Files |
 |---|---|
-| onereborn | `app/page.tsx`, `app/leaveBy.ts` |
-| Teammate | `app/EventCard.tsx`, `app/EventForm.tsx` |
-| Shared | `app/types.ts`, `app/layout.tsx`, `app/globals.css`, `package.json`, this file |
+| onereborn (Python) | `backend/` |
+| Teammate (TypeScript) | `app/`, `public/` |
+| Shared | `app/types.ts`, `package.json`, `next.config.ts`, `README.md`, this file |
 
 - Only edit files owned by the person you are working for. If you need a change elsewhere, stop and ask them.
 - Agree with the other person before changing a shared file, and merge that change on its own.
 
+## How the two parts connect
+- `app/` is the Next.js website (port 3000). `backend/` is a FastAPI app (port 8000).
+- Leave-by times, clash warnings and traffic are worked out in Python, not in TypeScript.
+- The website calls paths starting with `/api/`, and `next.config.ts` passes them to Python. Do not add Next.js routes under `app/api/`.
+- `app/types.ts` is the agreed shape of an event. Python models must use the same field names.
+
 ## How to work
 - The team is writing this app themselves. Explain and give hints, and only write features when asked.
 - Keep changes small. Read only the files you need, and do not add packages without asking.
-- Before a pull request, run `npm run lint` and `npm run build`.
+- Before a pull request, run `npm run lint` and `npm run build` for website changes, and check the backend starts for Python changes.
 - Never force-push, delete a branch or merge to `main` unless your person asks.
 - Do not merge any `claude/...` branch.
 - Do not add AI co-author or "Generated with" lines to commits or pull requests.
