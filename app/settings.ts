@@ -13,7 +13,7 @@ export const travelModes: { value: TravelMode; label: string }[] = [
 
 export type Settings = {
   theme: (typeof themes)[number];
-  startPlace?: Place; // where trips start until another place is chosen on the map
+  startPlace?: Place; // where trips start when logged out (see account.ts)
   travel: TravelMode;
   alertMinutes: number; // how long before leaving the bell shows an alert
   clock: Clock;

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useStartPlace } from "./account";
 import {
   errorMessage,
   getClashes,
@@ -34,13 +35,14 @@ async function loadPlan(): Promise<Plan> {
 
 function useLoadedPlan() {
   const settings = useSettings();
+  const startPlace = useStartPlace();
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState<string>();
   // Until these are chosen on the map, trips use the usual ones from Settings.
   // Null means the starting place was cleared.
   const [chosenFrom, setFrom] = useState<Place | null>();
   const [chosenMode, setMode] = useState<TravelMode>();
-  const from = chosenFrom === undefined ? settings.startPlace : (chosenFrom ?? undefined);
+  const from = chosenFrom === undefined ? startPlace : (chosenFrom ?? undefined);
   const mode = chosenMode ?? settings.travel;
   const way = useTrip(plan?.next, from, mode);
 

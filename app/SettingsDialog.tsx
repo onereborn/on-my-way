@@ -1,18 +1,36 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { saveStartPlace, useAccount, useStartPlace } from "./account";
 import Choices from "./Choices";
 import Dialog from "./Dialog";
 import PlaceSearch from "./PlaceSearch";
 import { usePlan } from "./PlanProvider";
+import { errorMessage, type Place } from "./requests";
 import { saveSettings, themes, travelModes, useSettings } from "./settings";
 
 // Every change is used and saved straight away, so there is no Save button.
 export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const settings = useSettings();
+  const account = useAccount();
+  const startPlace = useStartPlace();
   const { setFrom, setMode } = usePlan();
   const [typed, setTyped] = useState<string>(); // a starting place not picked yet
+  const [error, setError] = useState<string>();
+
+  async function changeStartPlace(place?: Place) {
+    setTyped(place?.name ?? "");
+    setError(undefined);
+    try {
+      await saveStartPlace(place);
+      if (!place) return;
+      setTyped(undefined);
+      setFrom(undefined); // use it on the map now
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }
 
   return (
     <Dialog ref={dialog} title="Settings" onClose={onClose}>
@@ -41,21 +59,17 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <label htmlFor="usual-start">Usual starting place</label>
             <PlaceSearch
               id="usual-start"
-              text={typed ?? settings.startPlace?.name ?? ""}
-              onType={(text) => {
-                setTyped(text);
-                if (text === "") saveSettings({ startPlace: undefined });
-              }}
-              onPick={(startPlace) => {
-                setTyped(undefined);
-                saveSettings({ startPlace });
-                setFrom(undefined); // use it on the map now
-              }}
+              text={typed ?? startPlace?.name ?? ""}
+              onType={(text) => (text === "" ? changeStartPlace() : setTyped(text))}
+              onPick={changeStartPlace}
             />
+            {error && <p role="alert">{error}</p>}
             <p className="text-sm text-quiet">
-              {settings.startPlace && !typed
-                ? "The map starts from here."
-                : "Search and pick a match, and the map will start from there."}
+              {!startPlace || typed
+                ? "Search and pick a match, and the map will start from there."
+                : account && !account.home
+                  ? "Only saved on this device. Pick it again to keep it in your account."
+                  : "The map starts from here."}
             </p>
           </div>
           <Setting
@@ -108,7 +122,11 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           />
         </Section>
 
-        <p className="text-sm text-quiet">Changes are saved on this device.</p>
+        <p className="text-sm text-quiet">
+          {account
+            ? "The starting place you pick is saved to your account. Everything else stays on this device."
+            : "Changes are saved on this device."}
+        </p>
         <button type="button" onClick={() => dialog.current?.close()} className="h-12 w-full bg-ink text-white">
           Done
         </button>
