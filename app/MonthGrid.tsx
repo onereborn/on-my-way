@@ -26,7 +26,7 @@ export default function MonthGrid({
 
   return (
     <div className="mt-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between text-xl">
         <button aria-label="Previous month" onClick={() => setOffset(offset - 1)}>
           &lt;
         </button>
@@ -37,7 +37,7 @@ export default function MonthGrid({
           &gt;
         </button>
       </div>
-      <ol className="mt-2 grid grid-cols-7 gap-1 text-center">
+      <ol className="mt-2 grid grid-cols-7 gap-1 text-center text-lg">
         {Array.from({ length: dayCount }, (_, index) => {
           const titles = eventsOn(index + 1).map((event) => event.title);
           return (
@@ -45,7 +45,7 @@ export default function MonthGrid({
               key={index}
               title={titles.join(", ") || undefined}
               style={index === 0 ? { gridColumnStart: first.getDay() + 1 } : undefined}
-              className={titles.length ? "bg-neutral-300 py-1" : "py-1"}
+              className={titles.length ? "bg-neutral-300 py-2" : "py-2"}
             >
               {index + 1}
               {titles.length > 0 && (

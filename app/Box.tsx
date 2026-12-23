@@ -9,7 +9,7 @@ export default function Box({
 }) {
   return (
     <section className={`overflow-auto p-4 ${className}`}>
-      <h2>{title}</h2>
+      <h2 className="text-2xl/6">{title}</h2>
       {children}
     </section>
   );
