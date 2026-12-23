@@ -21,17 +21,23 @@ export type Settings = {
   weekStart: "sunday" | "monday";
 };
 
+// The ones an account keeps, so they're the same on every device (see account.ts).
+export type AccountSettings = Omit<Settings, "startPlace">;
+
 export const settingsKey = "omw-settings";
 
-// The backend can't store settings yet, so they stay in the browser.
-const settings = createSaved<Settings>(settingsKey, {
+const usual: AccountSettings = {
   theme: "blue",
   travel: "walk",
   alertMinutes: 10,
   clock: "12",
   distance: "km",
   weekStart: "sunday",
-});
+};
+
+// This browser remembers them too, for when nobody is logged in and so the page
+// has the right colour straight away.
+const settings = createSaved<Settings>(settingsKey, usual);
 
 export const useSettings = settings.useSaved;
 
@@ -39,6 +45,19 @@ export function saveSettings(change: Partial<Settings>) {
   const next = { ...settings.read(), ...change };
   document.documentElement.dataset.theme = next.theme;
   settings.save(next);
+}
+
+// Swaps every setting for an account's, or for the usual ones.
+export function replaceSettings(next: Partial<AccountSettings> = {}) {
+  saveSettings({ ...usual, ...next });
+}
+
+// The settings picked in this browser, or nothing if they are all the usual ones.
+export function pickedSettings(): AccountSettings | undefined {
+  const picked = { ...settings.read() };
+  delete picked.startPlace; // this has its own place in the account
+  const keys = Object.keys(usual) as (keyof AccountSettings)[];
+  return keys.some((key) => picked[key] !== usual[key]) ? picked : undefined;
 }
 
 export function applyTheme() {

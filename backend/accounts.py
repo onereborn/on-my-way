@@ -1,10 +1,11 @@
 import hashlib
 import hmac
+import json
 import secrets
 import sqlite3
 import time
 from contextlib import closing
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Response
@@ -73,6 +74,16 @@ class Picture(BaseModel):
         return emoji
 
 
+class ChangeSettings(BaseModel):
+    # Send only the ones that changed, so two devices don't undo each other.
+    theme: str = Field(default="blue", pattern=r"^[a-z]{1,20}$")
+    travel: Literal["walk", "bike", "drive"] = "walk"
+    alertMinutes: int = Field(default=10, ge=1, le=120)
+    clock: Literal["12", "24"] = "12"
+    distance: Literal["km", "miles"] = "km"
+    weekStart: Literal["sunday", "monday"] = "sunday"
+
+
 class ForgotPassword(BaseModel):
     email: Email
 
@@ -100,7 +111,8 @@ def create_tables():
                 homeLat REAL,
                 homeLng REAL,
                 pictureEmoji TEXT,
-                pictureColour TEXT
+                pictureColour TEXT,
+                settings TEXT
             )
             """
         )
@@ -113,6 +125,7 @@ def create_tables():
             ("homeLng", "REAL"),
             ("pictureEmoji", "TEXT"),
             ("pictureColour", "TEXT"),
+            ("settings", "TEXT"),  # Kept as JSON, like {"theme": "red"}.
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {column} {kind}")
@@ -155,6 +168,7 @@ def to_user(row: sqlite3.Row) -> dict:
         "verified": bool(row["verified"]),
         "home": home,
         "picture": to_picture(row),
+        "settings": json.loads(row["settings"]) if row["settings"] else None,
     }
 
 
@@ -265,6 +279,7 @@ def sign_up(account: NewAccount, response: Response, background: BackgroundTasks
         "verified": False,
         "home": None,
         "picture": None,
+        "settings": None,
     }
     background.add_task(send_code_later, user, "verify")
     return user
@@ -323,6 +338,19 @@ def set_picture(picture: Picture, user: CurrentUser):
             (picture.emoji, picture.colour, user["id"]),
         )
     return {**user, "picture": picture}
+
+
+@router.patch("/api/me/settings")
+def change_settings(change: ChangeSettings, user: CurrentUser):
+    changed = change.model_dump(exclude_unset=True)
+    with closing(connect()) as db, db:
+        # json_patch adds these to the ones already saved, and leaves the rest alone.
+        db.execute(
+            "UPDATE users SET settings = json_patch(COALESCE(settings, '{}'), ?) WHERE id = ?",
+            (json.dumps(changed), user["id"]),
+        )
+        row = db.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+    return to_user(row)
 
 
 @router.post("/api/verify")

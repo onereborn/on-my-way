@@ -1,13 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { saveStartPlace, useAccount, useStartPlace } from "./account";
+import { changeSettings, saveStartPlace, useAccount, useStartPlace } from "./account";
 import Choices from "./Choices";
 import Dialog from "./Dialog";
 import PlaceSearch from "./PlaceSearch";
 import { usePlan } from "./PlanProvider";
 import { errorMessage, type Place } from "./requests";
-import { saveSettings, themes, travelModes, useSettings } from "./settings";
+import { themes, travelModes, useSettings, type AccountSettings } from "./settings";
 
 // Every change is used and saved straight away, so there is no Save button.
 export default function SettingsDialog({ onClose }: { onClose: () => void }) {
@@ -18,6 +18,16 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { setFrom, setMode } = usePlan();
   const [typed, setTyped] = useState<string>(); // a starting place not picked yet
   const [error, setError] = useState<string>();
+  const [saveError, setSaveError] = useState<string>();
+
+  async function change(setting: Partial<AccountSettings>) {
+    setSaveError(undefined);
+    try {
+      await changeSettings(setting);
+    } catch (reason) {
+      setSaveError(errorMessage(reason));
+    }
+  }
 
   async function changeStartPlace(place?: Place) {
     setTyped(place?.name ?? "");
@@ -45,7 +55,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
                 aria-label={theme}
                 aria-pressed={theme === settings.theme}
                 title={theme}
-                onClick={() => saveSettings({ theme })}
+                onClick={() => change({ theme })}
                 className={`size-11 bg-accent outline-offset-2 ${
                   theme === settings.theme ? "outline-2 outline-ink" : ""
                 }`}
@@ -77,7 +87,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             options={travelModes}
             value={settings.travel}
             onChange={(travel) => {
-              saveSettings({ travel });
+              change({ travel });
               setMode(undefined);
             }}
           />
@@ -88,7 +98,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             label="Alert me before I need to leave"
             options={[5, 10, 15, 30].map((value) => ({ value, label: `${value} min` }))}
             value={settings.alertMinutes}
-            onChange={(alertMinutes) => saveSettings({ alertMinutes })}
+            onChange={(alertMinutes) => change({ alertMinutes })}
           />
         </Section>
 
@@ -100,7 +110,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
               { value: "24", label: "24 hour" },
             ]}
             value={settings.clock}
-            onChange={(clock) => saveSettings({ clock })}
+            onChange={(clock) => change({ clock })}
           />
           <Setting
             label="Distance"
@@ -109,7 +119,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
               { value: "miles", label: "Miles" },
             ]}
             value={settings.distance}
-            onChange={(distance) => saveSettings({ distance })}
+            onChange={(distance) => change({ distance })}
           />
           <Setting
             label="Week starts on"
@@ -118,13 +128,16 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
               { value: "monday", label: "Monday" },
             ]}
             value={settings.weekStart}
-            onChange={(weekStart) => saveSettings({ weekStart })}
+            onChange={(weekStart) => change({ weekStart })}
           />
         </Section>
 
+        {saveError && (
+          <p role="alert">Not saved to your account, so only this device has it. {saveError}</p>
+        )}
         <p className="text-sm text-quiet">
           {account
-            ? "The starting place you pick is saved to your account. Everything else stays on this device."
+            ? "Saved to your account, so it's the same on every device you log in on."
             : "Changes are saved on this device."}
         </p>
         <button type="button" onClick={() => dialog.current?.close()} className="h-12 w-full bg-ink text-white">
