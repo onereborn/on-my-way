@@ -7,6 +7,7 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, NaiveDatetime, model_validator
 
+from accounts import CurrentUser
 from accounts import router as accounts_router
 from database import connect
 from places import router as places_router
@@ -81,20 +82,30 @@ def create_table():
                 readyMinutes INTEGER NOT NULL,
                 lat REAL,
                 lng REAL,
-                seriesId TEXT
+                seriesId TEXT,
+                userId TEXT
             )
             """
         )
         # Older databases don't have these columns yet.
         columns = [row["name"] for row in db.execute("PRAGMA table_info(events)")]
-        for column, kind in (("lat", "REAL"), ("lng", "REAL"), ("seriesId", "TEXT")):
+        for column, kind in (
+            ("lat", "REAL"),
+            ("lng", "REAL"),
+            ("seriesId", "TEXT"),
+            ("userId", "TEXT"),  # Whose event it is.
+        ):
             if column not in columns:
                 db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
 
 
 def to_event(row: sqlite3.Row) -> dict:
-    # Leave out anything that was never filled in.
-    return {name: value for name, value in dict(row).items() if value is not None}
+    # Leave out whose it is, and anything that was never filled in.
+    return {
+        name: value
+        for name, value in dict(row).items()
+        if name != "userId" and value is not None
+    }
 
 
 create_table()
@@ -176,14 +187,16 @@ def get_clashes(events: list[TimedEvent], mode: TravelMode = "walk"):
 
 
 @app.get("/api/events")
-def list_events():
+def list_events(user: CurrentUser):
     with closing(connect()) as db:
-        rows = db.execute("SELECT * FROM events ORDER BY start").fetchall()
+        rows = db.execute(
+            "SELECT * FROM events WHERE userId = ? ORDER BY start", (user["id"],)
+        ).fetchall()
     return [to_event(row) for row in rows]
 
 
 @app.post("/api/events", status_code=201)
-def add_event(event: AddEvent):
+def add_event(event: AddEvent, user: CurrentUser):
     repeats = 0
     if event.repeatUntil is not None:
         repeats = (event.repeatUntil - event.start.date()).days // 7
@@ -206,6 +219,7 @@ def add_event(event: AddEvent):
                 event.lat,
                 event.lng,
                 series_id,
+                user["id"],
             )
         )
 
@@ -213,8 +227,9 @@ def add_event(event: AddEvent):
         db.executemany(
             """
             INSERT INTO events
-                (id, title, place, start, "end", travelMinutes, readyMinutes, lat, lng, seriesId)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (id, title, place, start, "end", travelMinutes, readyMinutes,
+                lat, lng, seriesId, userId)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             rows,
         )
@@ -223,17 +238,21 @@ def add_event(event: AddEvent):
 
 
 @app.delete("/api/events/{event_id}", status_code=204)
-def delete_event(event_id: str):
+def delete_event(event_id: str, user: CurrentUser):
     with closing(connect()) as db, db:
-        deleted = db.execute("DELETE FROM events WHERE id = ?", (event_id,)).rowcount
+        deleted = db.execute(
+            "DELETE FROM events WHERE id = ? AND userId = ?", (event_id, user["id"])
+        ).rowcount
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Event not found")
 
 
 @app.delete("/api/series/{series_id}", status_code=204)
-def delete_series(series_id: str):
+def delete_series(series_id: str, user: CurrentUser):
     with closing(connect()) as db, db:
-        deleted = db.execute("DELETE FROM events WHERE seriesId = ?", (series_id,)).rowcount
+        deleted = db.execute(
+            "DELETE FROM events WHERE seriesId = ? AND userId = ?", (series_id, user["id"])
+        ).rowcount
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Repeating event not found")
 
@@ -241,12 +260,15 @@ def delete_series(series_id: str):
 @app.get("/api/events/{event_id}/trip")
 def get_trip(
     event_id: str,
+    user: CurrentUser,
     fromLat: float = Query(ge=-90, le=90),
     fromLng: float = Query(ge=-180, le=180),
     mode: TravelMode = "walk",
 ):
     with closing(connect()) as db:
-        row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        row = db.execute(
+            "SELECT * FROM events WHERE id = ? AND userId = ?", (event_id, user["id"])
+        ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Event not found")
     if row["lat"] is None:
@@ -258,14 +280,14 @@ def get_trip(
     return {"leaveBy": to_text(leave_time), **route}
 
 @app.put("/api/events/{event_id}")
-def edit_event(event_id: str, event: NewEvent):
+def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
     with closing(connect()) as db, db:
         db.execute(
             """
             UPDATE events
             SET title = ?, place = ?, start = ?, "end" = ?,
                 travelMinutes = ?, readyMinutes = ?, lat = ?, lng = ?
-            WHERE id = ?
+            WHERE id = ? AND userId = ?
             """,
             (
                 event.title,
@@ -277,9 +299,12 @@ def edit_event(event_id: str, event: NewEvent):
                 event.lat,
                 event.lng,
                 event_id,
+                user["id"],
             ),
         )
-        row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        row = db.execute(
+            "SELECT * FROM events WHERE id = ? AND userId = ?", (event_id, user["id"])
+        ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Event not found")
     return to_event(row)
