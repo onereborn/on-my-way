@@ -1,6 +1,6 @@
 import re
 
-# One emoji is often several characters joined together. An astronaut is a person,
+# One emoji is characters joined together. An astronaut is a person,
 # a skin tone, an invisible joiner and a rocket, so checking for one character won't do.
 SYMBOL = "[\u2190-\u23ff\u2500-\u2775\u2794-\u2bff\U0001f000-\U0001f0ff\U0001f300-\U0001faff]"
 SKIN_TONE = "[\U0001f3fb-\U0001f3ff]"
