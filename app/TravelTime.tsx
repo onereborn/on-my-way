@@ -3,18 +3,13 @@
 import { useEffect, useState } from "react";
 import { formatLength } from "./format";
 import { usePlan } from "./PlanProvider";
-import { errorMessage, getRoute, type Place, type TravelMode } from "./requests";
-
-const ways: Record<TravelMode, string> = {
-  walk: "walk",
-  bike: "bike ride",
-  drive: "drive",
-};
+import { errorMessage, getRoute, type Place } from "./requests";
+import { ways } from "./settings";
 
 // How long it takes to get to a place, so nobody has to type it in. It starts from
-// the same place as the map, and goes the same way: walk, bike or drive.
+// their usual place, and goes the same way as the map: walk, bike or drive.
 export default function TravelTime({ to, arriveBy }: { to?: Place; arriveBy?: string }) {
-  const { from, mode } = usePlan();
+  const { usualFrom: from, mode } = usePlan();
   const [answer, setAnswer] = useState<{ asked: string; minutes?: number; error?: string }>();
   const when = mode === "drive" ? arriveBy : undefined; // only traffic depends on the time
   const asked = [from?.lat, from?.lng, to?.lat, to?.lng, mode, when].join(" ");

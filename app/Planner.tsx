@@ -14,8 +14,24 @@ import TripMap from "./TripMap";
 import { useNow } from "./useNow";
 
 export default function Planner() {
-  const { plan, error, setError, refresh, from, setFrom, mode, setMode, way, leaveBy, travelMinutes } =
-    usePlan();
+  const {
+    plan,
+    error,
+    setError,
+    refresh,
+    from,
+    fromLastEvent,
+    usualFrom,
+    setFrom,
+    locate,
+    mode,
+    setMode,
+    way,
+    following,
+    onward,
+    leaveBy,
+    travelMinutes,
+  } = usePlan();
   const [picked, setPicked] = useState<string>(); // a day, like "2027-01-08"
   const [form, setForm] = useState<SavedEvent | "new">();
   const now = useNow();
@@ -55,14 +71,19 @@ export default function Planner() {
           next={plan?.next}
           leaveBy={leaveBy}
           travelMinutes={travelMinutes}
+          following={following}
+          onward={onward}
+          mode={mode}
         />
         <TripMap
           next={plan?.next}
           empty={plan !== undefined && !plan.next}
           from={from}
+          fromLastEvent={fromLastEvent}
           mode={mode}
           way={way}
           onFrom={setFrom}
+          locate={locate}
           onMode={setMode}
           onEdit={setForm}
         />
@@ -96,10 +117,10 @@ export default function Planner() {
           {day && (
             <DayPanel
               day={day}
-              events={plan?.events.filter((event) => event.start.startsWith(day))}
+              events={plan?.events}
               nextId={plan?.next?.id}
               nextLeaveBy={way.trip?.leaveBy}
-              from={from}
+              from={usualFrom}
               mode={mode}
               onEdit={setForm}
               onDelete={remove}

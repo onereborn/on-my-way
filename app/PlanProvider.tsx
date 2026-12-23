@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { setAccount, useAccount, useStartPlace } from "./account";
+import { eventBefore, isSoon } from "./dayOrder";
 import {
   errorMessage,
   getClashes,
@@ -17,7 +18,9 @@ import {
   type TravelMode,
 } from "./requests";
 import { useSettings } from "./settings";
-import { useTrip } from "./useTrip";
+import { isAt, useHere } from "./useHere";
+import { useNow } from "./useNow";
+import { usePlaceOf, useTrip } from "./useTrip";
 
 type Plan = {
   events: SavedEvent[];
@@ -43,16 +46,46 @@ function useLoadedPlan() {
   const startPlace = useStartPlace();
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState<string>();
-  // Until these are chosen on the map, trips use the usual ones from Settings.
-  // Null means the starting place was cleared.
-  const [chosenFrom, setFrom] = useState<Place | null>();
+  // Until these are chosen on the map, they're worked out below.
+  // Null means the starting place was cleared, and "here" follows where they are.
+  const [chosenFrom, setFrom] = useState<Place | "here" | null>();
   const [chosenMode, setMode] = useState<TravelMode>();
-  const from = chosenFrom === undefined ? startPlace : (chosenFrom ?? undefined);
   const mode = chosenMode ?? settings.travel;
-  const way = useTrip(plan?.next, from, mode);
+  const account = useAccount();
+  const now = useNow();
+  const { here, locate } = useHere(Boolean(account));
+
+  // Where trips on other days start.
+  const usualFrom =
+    chosenFrom === undefined || chosenFrom === "here"
+      ? (startPlace ?? here)
+      : (chosenFrom ?? undefined);
+
+  // The next trip starts from where they are now. If that isn't known, it starts from
+  // the event they're coming from, or else from home.
+  const next = plan?.next;
+  const lastPlace = usePlaceOf(next && eventBefore(plan.events, next));
+  let from = usualFrom;
+  let fromLastEvent = false;
+  if (chosenFrom === "here") {
+    from = here;
+  } else if (chosenFrom === undefined && next && now) {
+    // Some computers only know their location to within a few kilometres.
+    if (here && here.accuracy <= 1000 && isSoon(next, now)) {
+      from = startPlace && isAt(here, startPlace) ? startPlace : here;
+    } else if (lastPlace) {
+      from = lastPlace;
+      fromLastEvent = true;
+    }
+  }
+  const way = useTrip(next, from, mode);
+
+  // The event straight after that one, and the way between them.
+  const following = next && plan.events[plan.events.findIndex(({ id }) => id === next.id) + 1];
+  const goesOn = following && eventBefore(plan.events, following)?.id === next.id;
+  const onward = useTrip(goesOn ? following : undefined, usePlaceOf(next), mode);
 
   // Someone logged in or out, so clear everything the last person had on screen.
-  const account = useAccount();
   const person = account && account.id; // null when logged out, undefined until we know
   const [shownTo, setShownTo] = useState(person);
   if (person !== shownTo) {
@@ -110,10 +143,15 @@ function useLoadedPlan() {
     setError,
     refresh,
     from,
+    fromLastEvent,
+    usualFrom,
     setFrom,
+    locate,
     mode,
     setMode,
     way,
+    following: goesOn ? following : undefined,
+    onward: onward.trip,
     // The map's time when there is a way there, or else from minutes typed in before
     // the map did this. With neither, there are 0 minutes and it's just the start time.
     leaveBy: way.trip?.leaveBy ?? plan?.leaveBy,

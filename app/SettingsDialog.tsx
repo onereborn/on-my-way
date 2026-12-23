@@ -92,7 +92,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
                 ? "Search and pick a match, and the map will start from there."
                 : account && !account.home
                   ? "Only saved on this device. Pick it again to keep it in your account."
-                  : "The map starts from here."}
+                  : "Trips start from here, unless you're somewhere else."}
             </p>
           </div>
           <Setting

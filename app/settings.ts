@@ -6,6 +6,13 @@ import { createSaved } from "./saved";
 // The colours themselves are in globals.css.
 export const themes = ["blue", "green", "purple", "red", "orange", "black"] as const;
 
+// As in "a 5 min walk".
+export const ways: Record<TravelMode, string> = {
+  walk: "walk",
+  bike: "bike ride",
+  drive: "drive",
+};
+
 export const travelModes: { value: TravelMode; label: string }[] = [
   { value: "walk", label: "Walk" },
   { value: "bike", label: "Bike" },
