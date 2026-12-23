@@ -8,7 +8,9 @@ import {
   getLeaveBy,
   listEvents,
   type Clash,
+  type Place,
   type SavedEvent,
+  type TravelMode,
 } from "./requests";
 import Box from "./Box";
 import DayPanel from "./DayPanel";
@@ -16,7 +18,9 @@ import EventDialog from "./EventDialog";
 import { toDay } from "./format";
 import MonthGrid from "./MonthGrid";
 import NextUp from "./NextUp";
+import TripMap from "./TripMap";
 import { useNow } from "./useNow";
+import { useTrip } from "./useTrip";
 
 type Plan = {
   events: SavedEvent[];
@@ -41,6 +45,9 @@ export default function Planner() {
   const [error, setError] = useState<string>();
   const [picked, setPicked] = useState<string>(); // a day, like "2027-01-08"
   const [form, setForm] = useState<SavedEvent | "new">();
+  const [from, setFrom] = useState<Place>(); // where the trip on the map starts
+  const [mode, setMode] = useState<TravelMode>("walk");
+  const way = useTrip(plan?.next, from, mode);
   const now = useNow();
 
   const refresh = useCallback(
@@ -91,12 +98,20 @@ export default function Planner() {
           loading={!plan && !error}
           empty={plan !== undefined && !plan.next}
           next={plan?.next}
-          leaveBy={plan?.leaveBy}
+          // The map's time when there is a way there, or else the typed-in time.
+          leaveBy={way.trip?.leaveBy ?? plan?.leaveBy}
+          travelMinutes={way.trip?.minutes ?? plan?.next?.travelMinutes ?? 0}
         />
-        {/* Placeholder until the real map is built. */}
-        <section className="flex min-h-80 flex-1 items-center justify-center bg-[#e6e6e2]">
-          <h2 className="text-2xl/6">Map</h2>
-        </section>
+        <TripMap
+          next={plan?.next}
+          empty={plan !== undefined && !plan.next}
+          from={from}
+          mode={mode}
+          way={way}
+          onFrom={setFrom}
+          onMode={setMode}
+          onEdit={setForm}
+        />
       </div>
 
       <div className="flex flex-1 flex-col md:flex-row">
@@ -128,6 +143,8 @@ export default function Planner() {
             <DayPanel
               day={day}
               events={plan?.events.filter((event) => event.start.startsWith(day))}
+              nextId={plan?.next?.id}
+              nextLeaveBy={way.trip?.leaveBy}
               onEdit={setForm}
               onDelete={remove}
             />

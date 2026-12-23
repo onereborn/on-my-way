@@ -12,11 +12,13 @@ export default function NextUp({
   empty,
   next,
   leaveBy,
+  travelMinutes,
 }: {
   loading: boolean;
   empty: boolean; // loaded, with nothing coming up
   next?: SavedEvent;
   leaveBy?: string; // local time from Python, like "2027-01-08T08:30"
+  travelMinutes: number; // what that leave-by time was worked out from
 }) {
   const now = useNow();
 
@@ -46,7 +48,7 @@ export default function NextUp({
             <p className="mt-2 text-xl">on {formatDate(leaveBy)}</p>
           )}
           <Countdown now={now} leaveBy={leaveBy} />
-          <Timeline event={next} leaveBy={leaveBy} />
+          <Timeline event={next} leaveBy={leaveBy} travelMinutes={travelMinutes} />
         </>
       )}
     </section>
@@ -65,13 +67,21 @@ function Countdown({ now, leaveBy }: { now: Date; leaveBy: string }) {
   );
 }
 
-function Timeline({ event, leaveBy }: { event: SavedEvent; leaveBy: string }) {
+function Timeline({
+  event,
+  leaveBy,
+  travelMinutes,
+}: {
+  event: SavedEvent;
+  leaveBy: string;
+  travelMinutes: number;
+}) {
   return (
     <ol className="mt-auto flex pt-10">
-      {event.travelMinutes > 0 && (
+      {travelMinutes > 0 && (
         <Step
           time={formatTime(leaveBy)}
-          label={`Travel, ${formatLength(event.travelMinutes)}`}
+          label={`Travel, ${formatLength(travelMinutes)}`}
           marker={<span className="size-5.5 rounded-full bg-white" />}
         />
       )}

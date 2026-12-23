@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { toDay } from "./format";
 import MinutesField from "./MinutesField";
+import PlaceSearch from "./PlaceSearch";
 import {
   addEvent,
   errorMessage,
   updateEvent,
   type NewEvent,
+  type Place,
   type SavedEvent,
 } from "./requests";
 
@@ -28,6 +30,14 @@ export default function EventForm({
   const [error, setError] = useState<string>();
   const [start, setStart] = useState(event?.start.slice(11) ?? "");
   const [end, setEnd] = useState(event?.end?.slice(11) ?? "");
+  const [place, setPlace] = useState(event?.place ?? "");
+  const [pin, setPin] = useState<Place | undefined>(
+    event?.lat !== undefined && event.lng !== undefined
+      ? { name: event.place, lat: event.lat, lng: event.lng }
+      : undefined,
+  );
+  // Typing a different place means the old spot on the map no longer fits.
+  const onMap = pin !== undefined && pin.name === place.trim();
   // Ending before it starts means it runs past midnight.
   const endsNextDay = start !== "" && end !== "" && end < start;
 
@@ -40,17 +50,15 @@ export default function EventForm({
     const details: NewEvent = {
       title: text("title"),
       place: text("place"),
+      lat: onMap ? pin.lat : undefined,
+      lng: onMap ? pin.lng : undefined,
       start: `${date}T${start}`,
       end: end ? `${endDate}T${end}` : undefined,
       travelMinutes: Number(text("travelMinutes")),
       readyMinutes: event?.readyMinutes ?? 0, // not in the form, so left as it was
     };
     // Python replaces the whole event, so keep what this form can't show:
-    // its map spot, and an end more than a day later.
-    if (event && event.place === details.place) {
-      details.lat = event.lat;
-      details.lng = event.lng;
-    }
+    // an end more than a day later.
     if (event && event.start === details.start && event.end?.slice(11) === end) {
       details.end = event.end;
     }
@@ -79,10 +87,25 @@ export default function EventForm({
         What
         <input name="title" defaultValue={event?.title} required className={field} />
       </label>
-      <label className="col-span-2">
-        Where
-        <input name="place" defaultValue={event?.place} required className={field} />
-      </label>
+      <div className="col-span-2">
+        <label htmlFor="place">Where</label>
+        <PlaceSearch
+          id="place"
+          name="place"
+          text={place}
+          required
+          onType={setPlace}
+          onPick={(picked) => {
+            setPlace(picked.name);
+            setPin(picked);
+          }}
+        />
+        <p className="text-sm text-quiet">
+          {onMap
+            ? "This place is on the map."
+            : "To put it on the map, search and pick a match."}
+        </p>
+      </div>
       <label className="col-span-2">
         Date
         <input
