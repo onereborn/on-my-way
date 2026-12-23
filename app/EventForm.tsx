@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Choices from "./Choices";
-import { toDay } from "./format";
+import { formatDate } from "./format";
 import FriendTicks from "./FriendTicks";
+import MinutesField from "./MinutesField";
 import PlaceSearch from "./PlaceSearch";
 import {
   addEvent,
@@ -16,6 +17,7 @@ import {
   type SavedEvent,
   type SharedWith,
 } from "./requests";
+import { useFormatTime } from "./settings";
 import TravelTime from "./TravelTime";
 import { useInviting } from "./useGuests";
 import { useLoad } from "./useLoad";
@@ -42,7 +44,10 @@ export default function EventForm({
   const [error, setError] = useState<string>();
   const [date, setDate] = useState(event?.start.slice(0, 10) ?? day ?? "");
   const [start, setStart] = useState(event?.start.slice(11) ?? "");
-  const [end, setEnd] = useState(event?.end?.slice(11) ?? "");
+  // How long it lasts. 0 means it has no end time.
+  const [minutes, setMinutes] = useState(
+    event ? (event.end ? minutesBetween(event.start, event.end) : 0) : 60,
+  );
   const [place, setPlace] = useState(event?.place ?? "");
   const [pin, setPin] = useState<Place | undefined>(
     event?.lat !== undefined && event.lng !== undefined
@@ -55,32 +60,27 @@ export default function EventForm({
   const inviting = useInviting(event);
   // Typing a different place means the old spot on the map no longer fits.
   const onMap = pin !== undefined && pin.name === place.trim();
-  // Ending before it starts means it runs past midnight.
-  const endsNextDay = start !== "" && end !== "" && end < start;
+  const formatTime = useFormatTime();
+  const startsAt = date && start ? `${date}T${start}` : undefined;
+  const end = startsAt && minutes > 0 ? addMinutes(startsAt, minutes) : undefined;
 
   async function save(form: HTMLFormElement) {
     const data = new FormData(form);
     const text = (name: string) => String(data.get(name)).trim();
 
-    const endDate = endsNextDay ? dayAfter(date) : date;
     const details: NewEvent = {
       title: text("title"),
       place: text("place"),
       lat: onMap ? pin.lat : undefined,
       lng: onMap ? pin.lng : undefined,
       start: `${date}T${start}`,
-      end: end ? `${endDate}T${end}` : undefined,
+      end,
       // The map works this out now. Older events keep the minutes typed in for them,
       // for when there is no way to be found, unless they move somewhere else.
       travelMinutes: event?.place === text("place") ? event.travelMinutes : 0,
       readyMinutes: event?.readyMinutes ?? 0, // not in the form, so left as it was
       sharedWith,
     };
-    // Python replaces the whole event, so keep what this form can't show:
-    // an end more than a day later.
-    if (event && event.start === details.start && event.end?.slice(11) === end) {
-      details.end = event.end;
-    }
 
     setSaving(true);
     setError(undefined);
@@ -134,7 +134,7 @@ export default function EventForm({
         />
         <TravelTime
           to={onMap ? pin : undefined}
-          arriveBy={date && start ? `${date}T${start}` : undefined}
+          arriveBy={startsAt}
         />
       </div>
       <label className="col-span-2">
@@ -150,7 +150,7 @@ export default function EventForm({
           className={field}
         />
       </label>
-      <label>
+      <label className="max-sm:col-span-2">
         Start time
         <input
           name="start"
@@ -161,17 +161,15 @@ export default function EventForm({
           className={field}
         />
       </label>
-      <label>
-        End time (optional)
-        <input
-          name="end"
-          type="time"
-          value={end}
-          onChange={(change) => setEnd(change.target.value)}
-          className={field}
-        />
-        {endsNextDay && <span className="text-sm text-quiet">Ends the next day</span>}
-      </label>
+      <div className="max-sm:col-span-2">
+        <label htmlFor="minutes">How long does it last</label>
+        <MinutesField id="minutes" minutes={minutes} onChange={setMinutes} />
+        <p className="text-sm text-quiet">
+          {minutes === 0 && "No end time"}
+          {end && `Ends at ${formatTime(end)}`}
+          {end && !end.startsWith(date) && ` on ${formatDate(end)}`}
+        </p>
+      </div>
       <div className="col-span-2">
         <p>Who can see it</p>
         <Choices
@@ -222,8 +220,11 @@ export default function EventForm({
   );
 }
 
-function dayAfter(day: string) {
-  const date = new Date(`${day}T00:00`);
-  date.setDate(date.getDate() + 1);
-  return toDay(date);
+// The "Z" stops the clocks changing from adding or losing an hour, the same as in Python.
+function addMinutes(time: string, minutes: number) {
+  return new Date(Date.parse(`${time}Z`) + minutes * 60_000).toISOString().slice(0, 16);
+}
+
+function minutesBetween(start: string, end: string) {
+  return (Date.parse(`${end}Z`) - Date.parse(`${start}Z`)) / 60_000;
 }
