@@ -4,7 +4,7 @@
 
 A normal calendar tells you when something starts. OnMyWay tells you when to leave and how to get there.
 
-We're making it for Cosmo Hacks 2026 Hackathon, where the theme is Tech for Student & Community Life. Students spend the day moving between classes, work, clubs and friends, and it's easy to forget how long it takes to get from one to the next. Now some people can be super late super often and struggle with managing their time. OnMyWay is our solution to this problem and a fix for many people.
+We're making it for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), where the theme is **Tech for Student & Community Life**. Students spend the day moving between classes, work, clubs and friends, and it's easy to forget how long it takes to get from one to the next. Some people are late all the time and struggle to manage their time. OnMyWay is our way of helping them.
 
 ## What it does
 
@@ -54,6 +54,10 @@ Then open http://localhost:3000. You can try the back end by itself at http://lo
 - **Website:** Next.js, React, TypeScript and Tailwind CSS
 - **Back end:** Python, FastAPI and SQLite
 - **Places and routes:** data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
+
+## How we used AI
+
+We used Claude to help with the programming as we are only students. We used it to help debug and for research as well as writing small aspects of code we couldn't ourselves. However we understand where it was used and what it has done.  
 
 ## Team
 
