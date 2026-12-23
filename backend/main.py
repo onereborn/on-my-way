@@ -1,11 +1,11 @@
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel, Field, NaiveDatetime, model_validator
+from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_validator
 
 from accounts import CurrentUser
 from accounts import router as accounts_router
@@ -26,9 +26,9 @@ TravelMode = Literal["walk", "bike", "drive"]
 
 # ---------- What an event looks like ----------
 
-class NewEvent(BaseModel):
-    title: str = Field(min_length=1)
-    place: str = Field(min_length=1)
+class EventDetails(BaseModel):
+    title: str
+    place: str
     start: NaiveDatetime
     end: NaiveDatetime | None = None
     travelMinutes: int = Field(default=0, ge=0)  # 0 means nobody has filled it in.
@@ -39,9 +39,27 @@ class NewEvent(BaseModel):
     @model_validator(mode="after")
     def check_event(self):
         if self.end is not None and self.end <= self.start:
-            raise ValueError("end must be after start")
+            raise ValueError("The event has to end after it starts")
         if (self.lat is None) != (self.lng is None):
             raise ValueError("send both lat and lng, or neither")
+        return self
+
+
+# Spaces at the ends don't count, so a name can't be only spaces.
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+# Saving an event is stricter than reading one, so events saved before these rules still work.
+class NewEvent(EventDetails):
+    title: Name
+    place: Name
+    travelMinutes: int = Field(default=0, ge=0, le=10080)  # Up to a week.
+    readyMinutes: int = Field(default=0, ge=0, le=10080)
+
+    @model_validator(mode="after")
+    def check_year(self):
+        if not 2000 <= self.start.year < 2100:
+            raise ValueError("Check the year")
         return self
 
 
@@ -59,7 +77,7 @@ class AddEvent(NewEvent):
         return self
 
 
-class CalendarEvent(NewEvent):
+class CalendarEvent(EventDetails):
     id: str
     seriesId: str | None = None  # The same for every repeat of an event.
 
@@ -126,6 +144,7 @@ def leave_by(start: NaiveDatetime, travel_minutes: int) -> NaiveDatetime:
 def find_clashes(events: list[TimedEvent], mode: TravelMode) -> list[dict]:
     clashes = []
     seen = set()
+    routes_work = True
     ordered = sorted(events, key=lambda event: event.start)
     if not ordered:
         return clashes
@@ -134,15 +153,18 @@ def find_clashes(events: list[TimedEvent], mode: TravelMode) -> list[dict]:
     for event in ordered[1:]:
         gap = int((event.start - previous.end).total_seconds() // 60)
         travel = event.travelMinutes
-        
-        if gap < 180 and previous.lat is not None and event.lat is not None:
+
+        on_map = previous.lat is not None and event.lat is not None
+        if routes_work and gap < 180 and on_map:
             try:
                 route = get_route(
                     previous.lat, previous.lng, event.lat, event.lng, mode, event.start
                 )
                 travel = route["minutes"]
-            except HTTPException:
-                pass  # No route, so keep the typed-in minutes.
+            except HTTPException as error:
+                # No route, so keep the typed-in minutes. If directions are down, don't wait
+                # for them to fail again for every other event.
+                routes_work = error.status_code != 502
 
         if gap < 0:
             message = f"{event.title} starts before {previous.title} ends."
