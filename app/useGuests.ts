@@ -14,13 +14,10 @@ export const answerNames: Record<Answer, string> = {
   declined: "Not going",
 };
 
-// Who is invited to an event, loaded again whenever the event is. Python only tells
-// the person who made it. An event that isn't saved yet has no guests.
-export function useGuests(event?: SavedEvent) {
-  const load = useMemo(
-    () => (event && !event.host ? () => listGuests(event.id) : undefined),
-    [event],
-  );
+// Who is invited to an event, loaded again whenever the event is. An event that isn't
+// saved yet has no guests.
+export function useGuests(event?: Pick<SavedEvent, "id">) {
+  const load = useMemo(() => (event ? () => listGuests(event.id) : undefined), [event]);
   const { value, error } = useLoad(load);
   return { guests: event ? value : [], error };
 }
