@@ -2,10 +2,11 @@
 
 import dynamic from "next/dynamic";
 import { useLayoutEffect, useMemo, useState } from "react";
+import { saveStartPlace } from "./account";
 import Choices from "./Choices";
 import { formatDistance, formatLength } from "./format";
 import PlaceSearch from "./PlaceSearch";
-import type { Place, SavedEvent, TravelMode } from "./requests";
+import { errorMessage, type Place, type SavedEvent, type TravelMode } from "./requests";
 import { travelModes, useSettings } from "./settings";
 import type { useTrip } from "./useTrip";
 
@@ -34,7 +35,7 @@ export default function TripMap({
   const { distance, theme } = useSettings();
   const [typed, setTyped] = useState<string>(); // a starting place not picked yet
   const [locating, setLocating] = useState(false);
-  const [locationError, setLocationError] = useState<string>();
+  const [fromError, setFromError] = useState<string>();
 
   // Forget what was typed when another page opens, so the next person can't see it.
   useLayoutEffect(() => () => setTyped(undefined), []);
@@ -51,21 +52,36 @@ export default function TripMap({
 
   function start(place: Place) {
     setTyped(undefined);
-    setLocationError(undefined);
+    setFromError(undefined);
     onFrom(place);
+  }
+
+  // Saves the place to their account as their home address, so it's still there after a
+  // refresh and on their other devices.
+  async function pick(place: Place, savedName = place.name) {
+    start(place);
+    try {
+      await saveStartPlace({ ...place, name: savedName });
+    } catch (reason) {
+      setFromError(`This place wasn't saved for next time. ${errorMessage(reason)}`);
+    }
   }
 
   function locate() {
     setLocating(true);
-    setLocationError(undefined);
+    setFromError(undefined);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setLocating(false);
-        start({ name: "My location", lat: coords.latitude, lng: coords.longitude });
+        // It gets another name when saved, as they won't always be there.
+        pick(
+          { name: "My location", lat: coords.latitude, lng: coords.longitude },
+          "Saved location",
+        );
       },
       () => {
         setLocating(false);
-        setLocationError(
+        setFromError(
           "Your browser didn't share your location. Search for a starting place instead.",
         );
       },
@@ -90,7 +106,7 @@ export default function TripMap({
                   setTyped(text);
                   onFrom(null);
                 }}
-                onPick={start}
+                onPick={(place) => pick(place)}
               />
             </div>
           </div>
@@ -102,7 +118,7 @@ export default function TripMap({
             {locating ? "Finding you..." : "Use my location"}
           </button>
         </div>
-        {locationError && <p role="alert">{locationError}</p>}
+        {fromError && <p role="alert">{fromError}</p>}
 
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
           <Choices
