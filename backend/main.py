@@ -14,6 +14,7 @@ from database import connect
 from free import router as free_router
 from friends import find_person, get_status
 from friends import router as friends_router
+from groups import router as groups_router
 from invites import router as invites_router
 from invites import tidy_invites
 from my_account import router as my_account_router
@@ -29,6 +30,7 @@ app.include_router(accounts_router)
 app.include_router(backup_router)
 app.include_router(free_router)
 app.include_router(friends_router)
+app.include_router(groups_router)
 app.include_router(invites_router)
 app.include_router(my_account_router)
 app.include_router(places_router)

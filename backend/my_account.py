@@ -127,6 +127,14 @@ def delete_account(request: DeleteAccount, user: CurrentUser, response: Response
             db.execute(f"DELETE FROM {table} WHERE userId = ?", (user["id"],))
         db.execute("DELETE FROM friendships WHERE ? IN (fromId, toId)", (user["id"],))
         db.execute("DELETE FROM selectedFriends WHERE ? IN (userId, friendId)", (user["id"],))
+        db.execute("DELETE FROM friendGroups WHERE userId = ?", (user["id"],))
+        db.execute(
+            """
+            DELETE FROM groupMembers
+            WHERE friendId = ? OR groupId NOT IN (SELECT id FROM friendGroups)
+            """,
+            (user["id"],),
+        )
         db.execute("DELETE FROM users WHERE id = ?", (user["id"],))
         # Their events are gone, so take them out of the calendars of anyone who was going.
         tidy_invites(db)
