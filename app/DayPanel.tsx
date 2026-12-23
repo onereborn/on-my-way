@@ -93,7 +93,7 @@ function DayEvent({
   return (
     <li>
       <div className="flex justify-between gap-4">
-        <div>
+        <div className="wrap-anywhere">
           <h3 className="text-xl">{event.title}</h3>
           <p className="text-quiet">{event.place}</p>
         </div>

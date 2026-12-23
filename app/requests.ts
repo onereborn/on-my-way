@@ -92,9 +92,10 @@ export async function getRoute(
   return (await call("GET", `/api/route?${query}`)).json();
 }
 
-// Python can only compare events that have an end time.
+// Python can only compare events that have an end time. Ones that are over don't matter.
 export async function getClashes(events: SavedEvent[], mode: TravelMode): Promise<Clash[]> {
-  const timed = events.filter((event) => event.end);
+  const now = new Date();
+  const timed = events.filter((event) => event.end && new Date(event.end) > now);
   const { clashes } = await (await call("POST", `/api/clashes?mode=${mode}`, timed)).json();
   return clashes;
 }

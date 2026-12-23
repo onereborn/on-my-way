@@ -1,12 +1,10 @@
 import { formatLength } from "./format";
 import { usePlan } from "./PlanProvider";
-import { createSaved } from "./saved";
+import { seenAlerts } from "./saved";
 import { useFormatTime, useSettings } from "./settings";
 import { useNow } from "./useNow";
 
 export type Alert = { key: string; title: string; detail: string };
-
-const seenAlerts = createSaved<{ keys: string[] }>("omw-seen-alerts", { keys: [] });
 
 // What the bell shows: nearly time to leave, clashes found by Python, and friend requests.
 export function useAlerts() {

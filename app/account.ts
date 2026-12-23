@@ -7,10 +7,12 @@ import {
   type Place,
   type User,
 } from "./requests";
+import { seenAlerts } from "./saved";
 import {
   pickedSettings,
   replaceSettings,
   saveSettings,
+  settingsOwner,
   useSettings,
   type AccountSettings,
 } from "./settings";
@@ -21,19 +23,24 @@ let account: User | null | undefined;
 const listeners = new Set<() => void>();
 
 export function setAccount(next: User | null) {
-  if (next?.id !== account?.id) {
-    if (account) replaceSettings(); // don't leave them for the next person
-    if (next) loadSettings(next);
+  // Don't leave anything for the next person. This works even if the last one's log in
+  // ran out while the website was closed.
+  const owner = settingsOwner();
+  if (owner && owner !== next?.id) {
+    replaceSettings();
+    seenAlerts.save({ keys: [] });
   }
+  if (next && next.id !== account?.id) loadSettings(next);
   account = next;
   listeners.forEach((listener) => listener());
 }
 
 // Someone just logged in, or opened the website already logged in.
 function loadSettings(user: User) {
-  if (user.settings) return replaceSettings(user.settings);
+  if (user.settings) return replaceSettings(user.settings, user.id);
   // Their account has none yet, so start it off with the ones picked here.
   const picked = pickedSettings();
+  saveSettings({ owner: user.id });
   if (picked) sendSettings(picked).catch(() => {}); // it tries again next time
 }
 

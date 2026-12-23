@@ -196,7 +196,7 @@ function AlertList({ alerts }: { alerts: Alert[] }) {
       {alerts.length > 0 && (
         <ul className="mt-2 space-y-3">
           {alerts.map((alert) => (
-            <li key={alert.key} className="border-l-4 border-accent pl-3">
+            <li key={alert.key} className="border-l-4 border-accent pl-3 wrap-anywhere">
               <p>{alert.title}</p>
               <p className="text-sm text-quiet">{alert.detail}</p>
             </li>

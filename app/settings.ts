@@ -19,10 +19,11 @@ export type Settings = {
   clock: Clock;
   distance: Distance;
   weekStart: "sunday" | "monday";
+  owner?: string; // the id of the account these came from
 };
 
 // The ones an account keeps, so they're the same on every device (see account.ts).
-export type AccountSettings = Omit<Settings, "startPlace">;
+export type AccountSettings = Omit<Settings, "startPlace" | "owner">;
 
 export const settingsKey = "omw-settings";
 
@@ -48,14 +49,19 @@ export function saveSettings(change: Partial<Settings>) {
 }
 
 // Swaps every setting for an account's, or for the usual ones.
-export function replaceSettings(next: Partial<AccountSettings> = {}) {
-  saveSettings({ ...usual, ...next });
+export function replaceSettings(next: Partial<AccountSettings> = {}, owner?: string) {
+  saveSettings({ ...usual, ...next, owner });
+}
+
+export function settingsOwner() {
+  return settings.read().owner;
 }
 
 // The settings picked in this browser, or nothing if they are all the usual ones.
 export function pickedSettings(): AccountSettings | undefined {
   const picked = { ...settings.read() };
   delete picked.startPlace; // this has its own place in the account
+  delete picked.owner;
   const keys = Object.keys(usual) as (keyof AccountSettings)[];
   return keys.some((key) => picked[key] !== usual[key]) ? picked : undefined;
 }

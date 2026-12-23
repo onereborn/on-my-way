@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import Choices from "./Choices";
 import { formatDistance, formatLength } from "./format";
 import PlaceSearch from "./PlaceSearch";
@@ -35,6 +35,9 @@ export default function TripMap({
   const [typed, setTyped] = useState<string>(); // a starting place not picked yet
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string>();
+
+  // Forget what was typed when another page opens, so the next person can't see it.
+  useLayoutEffect(() => () => setTyped(undefined), []);
 
   // Only redraw the pin when it really changes, so the map stays where it was dragged.
   const { title, lat, lng } = next ?? {};
@@ -81,7 +84,7 @@ export default function TripMap({
             <div className="min-w-0 flex-1">
               <PlaceSearch
                 id="from"
-                text={typed ?? from?.name ?? ""}
+                text={from?.name ?? typed ?? ""}
                 placeholder="Starting place"
                 onType={(text) => {
                   setTyped(text);
@@ -109,7 +112,7 @@ export default function TripMap({
             onChange={onMode}
             className="max-md:w-full max-md:*:flex-1"
           />
-          <div role="status">
+          <div role="status" className="wrap-anywhere">
             {empty && "Your next event will show up here."}
             {next && !end && (
               <>
