@@ -1,31 +1,41 @@
 # OnMyWay
 
-**The calendar that gets you there on time.**
+**A calendar that tells you when to leave, not just when things start.**
 
-A normal calendar tells you when something starts. OnMyWay tells you when to leave and how to get there.
+![OnMyWay showing when to leave for a study group, with the route on a map](docs/screenshot.jpg)
 
-We're making it for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), where the theme is **Tech for Student & Community Life**. Students spend the day moving between classes, work, clubs and friends, and it's easy to forget how long it takes to get from one to the next. Some people are late all the time and struggle to manage their time. OnMyWay is our way of helping them.
+We're students, and most days we're moving between classes, work, clubs and friends. It's easy to forget how long it takes to get from one to the next, and some people are late all the time because of it. OnMyWay is our way of helping them.
+
+We're making it for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), where the theme is Tech for Student & Community Life.
 
 ## What it does
 
-- **Leave-by times:** see when to set off for your next event
-- **Clash warnings:** find out when there isn't enough time to get from one event to another
-- **Calendar:** add events, see them on a month view, and delete them
+Add an event and search for the place. OnMyWay finds the route from where you usually start and counts down to when you need to leave. The map shows the way there, and you can switch between walking, biking and driving.
 
-## What we're working on
+It also:
 
-- Searching for a place when you add an event
-- A map that shows where to go and the route to get there
-- Leave-by times worked out from the real route, whether you walk, bike or drive
-- Friends and invites
+- warns you if there isn't enough time to get from one event to the next
+- reminds you in the app when it's nearly time to go
+- keeps your calendar private to your account
+- lets you change the colours, the clock, and km or miles
 
-The back end can already find places and work out routes. We're connecting them to the website next.
+## What's next
+
+Friends, emoji profile pictures and weekly events work in the back end but aren't on the website yet. After those, we want you to be able to choose which friends see each event, send invites, and find a time when everyone is free. Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full list.
+
+## How it's built
+
+The website is in `app/`. It uses Next.js, React, TypeScript and Tailwind CSS, with Leaflet and MapLibre for the map.
+
+The back end is in `backend/`. It's written in Python with FastAPI and SQLite, and it's the part that finds places, gets the travel time and works out when you should leave.
 
 ## Run it yourself
 
-You need [Git](https://git-scm.com/downloads), [Node.js](https://nodejs.org) (LTS) and Python 3.12. These commands are for PowerShell on Windows.
+You need [Git](https://git-scm.com/downloads), [Node.js](https://nodejs.org) (LTS) and [Python 3.12](https://www.python.org/downloads/).
 
-**1. Download it and set it up (once):**
+### Windows (PowerShell)
+
+Download it and set it up:
 
 ```powershell
 git clone https://github.com/onereborn/on-my-way.git
@@ -35,34 +45,66 @@ py -3.12 -m venv backend\.venv
 backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 ```
 
-**2. Start the back end:**
+Start the back end:
 
 ```powershell
-backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --reload --reload-dir backend --port 8000
+backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --port 8000
 ```
 
-**3. Start the website in a second terminal:**
+Start the website in a second terminal, from the same folder:
 
 ```powershell
 npm.cmd run dev
 ```
 
-Then open http://localhost:3000. You can try the back end by itself at http://localhost:8000/docs.
+<details>
+<summary><b>macOS and Linux</b></summary>
 
-## Built with
+Download it and set it up:
 
-- **Website:** Next.js, React, TypeScript and Tailwind CSS
-- **Back end:** Python, FastAPI and SQLite
-- **Places and routes:** data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
+```bash
+git clone https://github.com/onereborn/on-my-way.git
+cd on-my-way
+npm install
+python3.12 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+```
 
-## How we used AI
+Start the back end:
 
-We used Claude to help with the programming as we are only students. We used it to help debug and for research as well as writing small aspects of code we couldn't ourselves. However we understand where it was used and what it has done.  
+```bash
+backend/.venv/bin/python -m uvicorn main:app --app-dir backend --port 8000
+```
+
+Start the website in a second terminal, from the same folder:
+
+```bash
+npm run dev
+```
+
+</details>
+
+Then open http://localhost:3000 and sign up. Your 6-digit email code shows up in the back end's terminal, so you don't need to set up an email.
+
+You can also try the back end by itself at http://localhost:8000/docs.
+
+### Sending real emails (optional)
+
+If you want the codes to arrive by email, make a file called `.env.local` in the project folder. Put in a Gmail address and an [app password](https://myaccount.google.com/apppasswords) for it. Git ignores this file, so it won't get uploaded.
+
+```text
+EMAIL_ADDRESS=you@gmail.com
+EMAIL_APP_PASSWORD=your-app-password
+```
 
 ## Team
 
 - [onereborn](https://github.com/onereborn): back end
 - [c0dksq](https://github.com/c0dksq): design and front end
+
+## Credits
+
+The places and routes come from [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through [Nominatim](https://nominatim.org) and the [FOSSGIS routing service](https://routing.openstreetmap.de). The map itself is from [OpenFreeMap](https://openfreemap.org).
 
 ## License
 
