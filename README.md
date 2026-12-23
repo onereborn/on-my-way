@@ -2,7 +2,7 @@
 
 **A calendar that tells you when to leave, not just when things start.**
 
-![OnMyWay showing when to leave for a study group, with the route on a map](docs/screenshot.jpg)
+![OnMyWay showing when to leave for a study group, the route on a map, and the trip to football practice after it](docs/screenshot.jpg)
 
 We're students, and most days we're moving between classes, work, clubs and friends. It's easy to forget how long it takes to get from one to the next, and some people are late all the time because of it. OnMyWay is our way of helping them.
 
@@ -12,25 +12,38 @@ We're making it for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), where t
 
 ## What it does
 
-Add an event and search for the place. OnMyWay finds the route from where you usually start and counts down to when you need to leave. The map shows the way there, and you can switch between walking, biking and driving. Driving times allow for usual traffic and parking.
+Add an event and search for the place. OnMyWay finds the route and counts down to when you need to leave. You can switch between walking, biking and driving, and driving times allow for usual traffic and parking.
+
+The route starts from home. If you let it use your location, it starts from wherever you are instead, and the time to leave changes as you move. When you have one event after another, it shows how long it takes to get from the first to the second.
+
+<img src="docs/phone.jpg" alt="OnMyWay on a phone in dark mode" width="260">
 
 It also:
 
 - warns you if there isn't enough time to get from one event to the next
 - reminds you in the app when it's nearly time to go
-- keeps your calendar private to your account
 - lets you add friends by username and pick an emoji as your picture
+- has a dark mode
 - lets you change the colours, the clock, and km or miles, and keeps them the same on all your devices
 
 ## What's next
 
-Weekly events work in the back end but aren't on the website yet. After that, we want you to be able to choose which friends see each event, send invites, and find a time when everyone is free. Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full list.
+These work in the back end, and we're adding them to the website next:
+
+- inviting friends to an event
+- finding a time when everyone is free
+- choosing which friends can see each event
+- seeing a friend's calendar, where anything they haven't shared just says "Busy"
+- events that repeat every week
+- event types, like class, work and social
+
+Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full list.
 
 ## How it's built
 
 The website is in `app/`. It uses Next.js, React, TypeScript and Tailwind CSS, with Leaflet and MapLibre for the map.
 
-The back end is in `backend/`. It's written in Python with FastAPI and SQLite, and it's the part that finds places, gets the travel time and works out when you should leave.
+The back end is in `backend/`. It's written in Python with FastAPI and SQLite, and it's the part that finds places, gets the travel time and works out when you should leave. It also looks after accounts, friends and invites.
 
 ## Run it yourself
 
@@ -107,7 +120,7 @@ EMAIL_APP_PASSWORD=your-app-password
 
 ## Credits
 
-The places and routes come from [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through [Nominatim](https://nominatim.org) and the [FOSSGIS routing service](https://routing.openstreetmap.de). The map itself is from [OpenFreeMap](https://openfreemap.org).
+The places and routes come from [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through [Nominatim](https://nominatim.org) and the [FOSSGIS routing service](https://routing.openstreetmap.de). The map itself is from [OpenFreeMap](https://openfreemap.org). Usual traffic is based on the [TomTom Traffic Index](https://www.tomtom.com/traffic-index/).
 
 ## License
 
