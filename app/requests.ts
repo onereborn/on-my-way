@@ -28,6 +28,15 @@ export type User = {
   picture?: Picture | null; // null until they choose one
 };
 
+// Someone else, as much as you can see of them.
+export type Person = {
+  username: string;
+  picture: Picture | null;
+  // "sent" means you've asked them, and "received" means they've asked you.
+  status: "none" | "sent" | "received" | "friends" | "you";
+};
+export type People = Record<"friends" | "received" | "sent", Person[]>;
+
 export async function listEvents(): Promise<SavedEvent[]> {
   return (await call("GET", "/api/events")).json();
 }
@@ -68,6 +77,28 @@ export async function getClashes(events: SavedEvent[]): Promise<Clash[]> {
   const timed = events.filter((event) => event.end);
   const { clashes } = await (await call("POST", "/api/clashes", timed)).json();
   return clashes;
+}
+
+export async function listPeople(): Promise<People> {
+  return (await call("GET", "/api/friends")).json();
+}
+
+export async function findPerson(username: string): Promise<Person> {
+  return (await call("GET", `/api/people/${encodeURIComponent(username)}`)).json();
+}
+
+// Only asks them, unless they had already asked you.
+export async function addFriend(username: string) {
+  await call("POST", "/api/friends", { username });
+}
+
+export async function acceptFriend(username: string) {
+  await call("POST", `/api/friends/${username}/accept`);
+}
+
+// Also declines a request, or takes back one you sent.
+export async function removeFriend(username: string) {
+  await call("DELETE", `/api/friends/${username}`);
 }
 
 // Python keeps you logged in with a cookie the browser looks after by itself.

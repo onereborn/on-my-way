@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAccount } from "./account";
+import FriendList from "./FriendList";
 import { usePlan } from "./PlanProvider";
 import ProfilePicture from "./ProfilePicture";
 import { applyTheme, useSettings } from "./settings";
@@ -19,6 +20,7 @@ export default function TopBar() {
   const bar = useRef<HTMLElement>(null);
   const { alerts, unseen, markSeen } = useAlerts();
   const { theme } = useSettings();
+  const { plan } = usePlan();
   const picture = useAccount()?.picture;
 
   useEffect(applyTheme, [theme]); // for when another tab changes it
@@ -86,6 +88,7 @@ export default function TopBar() {
 
       <DropDown
         {...dropDown("Friends")}
+        fresh={plan?.people.received.length} // until they're answered
         icon={
           <>
             <circle cx="8" cy="7" r="3" />
@@ -160,7 +163,7 @@ function DropDown({
         {name}
       </button>
       {open && (
-        <div className="absolute inset-x-4 top-full mt-2 border border-neutral-400 bg-white p-4 shadow-lg sm:right-0 sm:left-auto sm:w-80">
+        <div className="absolute inset-x-4 top-full mt-2 max-h-[80dvh] overflow-y-auto border border-neutral-400 bg-white p-4 shadow-lg sm:right-0 sm:left-auto sm:w-80">
           {children}
         </div>
       )}
@@ -207,46 +210,6 @@ function AlertList({ alerts }: { alerts: Alert[] }) {
             : `No alerts right now. One shows up here ${alertMinutes} min before you need to leave.`}
         </p>
       )}
-    </>
-  );
-}
-
-// The backend has no friends yet, so the list is always blank and searching says so.
-function FriendList() {
-  const [name, setName] = useState("");
-  const [searched, setSearched] = useState(false);
-
-  return (
-    <>
-      <h2 className="text-xl">Friends</h2>
-      <p className="mt-1 text-quiet">Add a friend to start inviting them to events.</p>
-      <form
-        className="mt-4"
-        onSubmit={(submit) => {
-          submit.preventDefault();
-          setSearched(true);
-        }}
-      >
-        <label htmlFor="add-friend">Add a friend</label>
-        <div className="flex gap-2">
-          <input
-            id="add-friend"
-            value={name}
-            placeholder="Username"
-            required
-            autoComplete="off"
-            onChange={(change) => {
-              setName(change.target.value);
-              setSearched(false);
-            }}
-            className="h-11 w-full min-w-0 border border-neutral-400 px-2"
-          />
-          <button className="h-11 shrink-0 border border-[#767676] px-4">Search</button>
-        </div>
-        <p role="status" className="text-sm text-quiet">
-          {searched && "Adding friends isn't ready yet. Check back soon."}
-        </p>
-      </form>
     </>
   );
 }

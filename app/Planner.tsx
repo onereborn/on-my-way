@@ -8,6 +8,7 @@ import EventDialog from "./EventDialog";
 import { toDay } from "./format";
 import MonthGrid from "./MonthGrid";
 import NextUp from "./NextUp";
+import PersonRow from "./PersonRow";
 import { usePlan } from "./PlanProvider";
 import TripMap from "./TripMap";
 import { useNow } from "./useNow";
@@ -98,16 +99,25 @@ export default function Planner() {
               onDelete={remove}
             />
           )}
-          {/* The backend has no friends or invites yet, so these are always blank. */}
+          {/* The backend has no invites yet, so this is always blank. */}
           <Box title="Invites">
             <p className="mt-1 text-quiet">
               No invites right now. New ones show up here.
             </p>
           </Box>
           <Box title="Friends list">
-            <p className="mt-1 text-quiet">
-              Add a friend to start inviting them to events.
-            </p>
+            {plan?.people.friends.length === 0 && (
+              <p className="mt-1 text-quiet">
+                Add a friend to start inviting them to events.
+              </p>
+            )}
+            {plan && plan.people.friends.length > 0 && (
+              <ul className="mt-3 space-y-3">
+                {plan.people.friends.map((friend) => (
+                  <PersonRow key={friend.username} person={friend} />
+                ))}
+              </ul>
+            )}
           </Box>
         </div>
       </div>

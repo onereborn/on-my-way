@@ -8,7 +8,7 @@ export type Alert = { key: string; title: string; detail: string };
 
 const seenAlerts = createSaved<{ keys: string[] }>("omw-seen-alerts", { keys: [] });
 
-// What the bell shows: nearly time to leave, and clashes found by Python.
+// What the bell shows: nearly time to leave, clashes found by Python, and friend requests.
 export function useAlerts() {
   const { plan, leaveBy } = usePlan();
   const { alertMinutes } = useSettings();
@@ -37,6 +37,13 @@ export function useAlerts() {
       key: `clash ${clash.firstId} ${clash.secondId} ${clash.message}`,
       title: "Clash",
       detail: clash.message,
+    });
+  }
+  for (const { username } of plan?.people.received ?? []) {
+    alerts.push({
+      key: `friend ${username}`,
+      title: "Friend request",
+      detail: `${username} wants to be friends.`,
     });
   }
 
