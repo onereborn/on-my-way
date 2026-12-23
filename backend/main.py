@@ -18,6 +18,8 @@ app.include_router(accounts_router)
 app.include_router(places_router)
 app.include_router(routes_router)
 
+TravelMode = Literal["walk", "bike", "drive"]
+
 
 # ---------- What an event looks like ----------
 
@@ -108,7 +110,7 @@ def leave_by(start: NaiveDatetime, travel_minutes: int) -> NaiveDatetime:
     return start - timedelta(minutes=travel_minutes)
 
 
-def find_clashes(events: list[TimedEvent]) -> list[dict]:
+def find_clashes(events: list[TimedEvent], mode: TravelMode) -> list[dict]:
     clashes = []
     seen = set()
     ordered = sorted(events, key=lambda event: event.start)
@@ -122,7 +124,7 @@ def find_clashes(events: list[TimedEvent]) -> list[dict]:
         
         if gap < 180 and previous.lat is not None and event.lat is not None:
             try:
-                travel = get_route(previous.lat, previous.lng, event.lat, event.lng, "walk")["minutes"]
+                travel = get_route(previous.lat, previous.lng, event.lat, event.lng, mode)["minutes"]
             except HTTPException:
                 pass  # No route, so keep the typed-in minutes.
 
@@ -169,8 +171,8 @@ def get_leave_by(event: CalendarEvent):
 
 
 @app.post("/api/clashes")
-def get_clashes(events: list[TimedEvent]):
-    return {"clashes": find_clashes(events)}
+def get_clashes(events: list[TimedEvent], mode: TravelMode = "walk"):
+    return {"clashes": find_clashes(events, mode)}
 
 
 @app.get("/api/events")
@@ -241,7 +243,7 @@ def get_trip(
     event_id: str,
     fromLat: float = Query(ge=-90, le=90),
     fromLng: float = Query(ge=-180, le=180),
-    mode: Literal["walk", "bike", "drive"] = "walk",
+    mode: TravelMode = "walk",
 ):
     with closing(connect()) as db:
         row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
@@ -280,4 +282,4 @@ def edit_event(event_id: str, event: NewEvent):
         row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Event not found")
-    return to_event(row)
+    return to_event(row)
