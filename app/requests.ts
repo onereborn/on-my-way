@@ -22,6 +22,7 @@ export type User = {
   username: string;
   email: string;
   verified?: boolean; // whether they typed in the code we emailed them
+  home?: Place | null; // where their trips usually start
 };
 
 export async function listEvents(): Promise<SavedEvent[]> {
@@ -102,6 +103,14 @@ export async function sendVerifyCode() {
 
 export async function sendResetCode(email: string) {
   await call("POST", "/api/password/forgot", { email });
+}
+
+export async function saveHome(place: Place): Promise<User> {
+  return (await call("PUT", "/api/me/home", place)).json();
+}
+
+export async function removeHome() {
+  await call("DELETE", "/api/me/home");
 }
 
 // Logs them in as well.
