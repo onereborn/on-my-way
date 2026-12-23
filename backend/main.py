@@ -1,22 +1,22 @@
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta
-from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, NaiveDatetime, model_validator
 
+from accounts import router as accounts_router
+from database import connect
 from places import router as places_router
 from routes import get_route
 from routes import router as routes_router
 
 app = FastAPI(title="OnMyWay")
+app.include_router(accounts_router)
 app.include_router(places_router)
 app.include_router(routes_router)
-
-DATABASE = Path(__file__).with_name("onmyway.db")
 
 
 # ---------- What an event looks like ----------
@@ -49,12 +49,6 @@ class TimedEvent(CalendarEvent):
 
 
 # ---------- Database ----------
-
-def connect() -> sqlite3.Connection:
-    db = sqlite3.connect(DATABASE)
-    db.row_factory = sqlite3.Row
-    return db
-
 
 def create_table():
     with closing(connect()) as db, db:
