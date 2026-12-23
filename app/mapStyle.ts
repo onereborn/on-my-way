@@ -5,17 +5,34 @@ import type {
 } from "maplibre-gl";
 
 // How the map looks. Change a colour here, or delete a layer below to hide it.
-const land = "#f3f3f1";
-const parks = "#e6e8e3";
-const roads = "#ffffff";
-const borders = "#b3b3b3";
-const roadNames = "#595959";
-const placeNames = "#111111";
-const waterStrength = 0.23; // 0 is white, 1 is the site's full blue
+const lightMap = {
+  land: "#f3f3f1", // LeafletMap shows the same colour while the map loads
+  parks: "#e6e8e3",
+  roads: "#ffffff",
+  borders: "#b3b3b3",
+  roadNames: "#595959",
+  placeNames: "#111111",
+  aroundNames: "#ffffff",
+  waterBase: "#ffffff",
+  waterStrength: 0.23, // 0 is all waterBase, 1 is the site's full accent colour
+};
+const darkMap: typeof lightMap = {
+  land: "#232323",
+  parks: "#283028",
+  roads: "#3d3d3d",
+  borders: "#707070",
+  roadNames: "#a8a8a8",
+  placeNames: "#ededed",
+  aroundNames: "#181818",
+  waterBase: "#181818",
+  waterStrength: 0.35,
+};
 
-export function mapStyle(blue: string): StyleSpecification {
+export function mapStyle(accent: string, dark: boolean): StyleSpecification {
+  const colours = dark ? darkMap : lightMap;
+  const { land, parks, borders, roadNames, aroundNames, waterBase, waterStrength } = colours;
   const water: ExpressionSpecification = [
-    "interpolate", ["linear"], waterStrength, 0, "#ffffff", 1, blue,
+    "interpolate", ["linear"], waterStrength, 0, waterBase, 1, accent,
   ];
 
   return {
@@ -49,9 +66,9 @@ export function mapStyle(blue: string): StyleSpecification {
         "source-layer": "waterway",
         paint: { "line-color": water },
       },
-      road("small-roads", ["minor", "service", "track"], 12, [13, 1.8, 20, 20]),
-      road("main-roads", ["trunk", "primary", "secondary", "tertiary"], 8, [10, 2, 20, 20]),
-      road("motorways", ["motorway"], 5, [6, 1.3, 20, 30]),
+      road(colours, "small-roads", ["minor", "service", "track"], 12, [13, 1.8, 20, 20]),
+      road(colours, "main-roads", ["trunk", "primary", "secondary", "tertiary"], 8, [10, 2, 20, 20]),
+      road(colours, "motorways", ["motorway"], 5, [6, 1.3, 20, 30]),
       {
         id: "borders",
         type: "line",
@@ -73,12 +90,12 @@ export function mapStyle(blue: string): StyleSpecification {
           "text-font": ["Noto Sans Regular"],
           "text-size": 13,
         },
-        paint: { "text-color": roadNames, "text-halo-color": roads, "text-halo-width": 1 },
+        paint: { "text-color": roadNames, "text-halo-color": aroundNames, "text-halo-width": 1 },
       },
-      names("villages", "village", 9, [7, 10, 11, 12]),
-      names("towns", "town", 6, [7, 12, 11, 14]),
-      names("cities", "city", 3, [4, 11, 11, 18]),
-      { ...names("countries", "country", 0, [2, 10, 5, 17]), maxzoom: 9 },
+      names(colours, "villages", "village", 9, [7, 10, 11, 12]),
+      names(colours, "towns", "town", 6, [7, 12, 11, 14]),
+      names(colours, "cities", "city", 3, [4, 11, 11, 18]),
+      { ...names(colours, "countries", "country", 0, [2, 10, 5, 17]), maxzoom: 9 },
     ],
   };
 }
@@ -86,7 +103,13 @@ export function mapStyle(blue: string): StyleSpecification {
 // Sizes are [zoom, size, closer zoom, bigger size].
 type Sizes = [number, number, number, number];
 
-function road(id: string, classes: string[], minzoom: number, width: Sizes): LayerSpecification {
+function road(
+  { roads }: typeof lightMap,
+  id: string,
+  classes: string[],
+  minzoom: number,
+  width: Sizes,
+): LayerSpecification {
   return {
     id,
     type: "line",
@@ -106,7 +129,13 @@ function road(id: string, classes: string[], minzoom: number, width: Sizes): Lay
   };
 }
 
-function names(id: string, kind: string, minzoom: number, size: Sizes): LayerSpecification {
+function names(
+  { placeNames, aroundNames }: typeof lightMap,
+  id: string,
+  kind: string,
+  minzoom: number,
+  size: Sizes,
+): LayerSpecification {
   return {
     id,
     type: "symbol",
@@ -127,7 +156,7 @@ function names(id: string, kind: string, minzoom: number, size: Sizes): LayerSpe
       "text-max-width": 8,
       "text-size": ["interpolate", ["linear"], ["zoom"], ...size],
     },
-    paint: { "text-color": placeNames, "text-halo-color": roads, "text-halo-width": 1 },
+    paint: { "text-color": placeNames, "text-halo-color": aroundNames, "text-halo-width": 1 },
   };
 }
 

@@ -57,7 +57,7 @@ export default function Account() {
         <button
           type="button"
           onClick={() => setPicking(true)}
-          className="h-11 border border-[#767676] px-4"
+          className="h-11 border border-edge px-4"
         >
           {user.picture ? "Change picture" : "Choose a picture"}
         </button>
@@ -69,7 +69,7 @@ export default function Account() {
         <dd className="text-xl break-words">{user.email}</dd>
       </dl>
       {user.verified === false && <CheckEmail email={user.email} onChecked={setAccount} />}
-      <button type="button" onClick={leave} className="mt-8 h-12 w-full border border-[#767676]">
+      <button type="button" onClick={leave} className="mt-8 h-12 w-full border border-edge">
         Log out
       </button>
       {error && (

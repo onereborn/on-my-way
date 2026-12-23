@@ -1,20 +1,36 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* data-dark is on the page in dark mode (see settings.ts). */
+@custom-variant dark (&:where([data-dark], [data-dark] *));
 
-/* "static" keeps these readable from code, as the map uses the blue too. */
+/* "static" keeps these readable from code, as the map uses the accent too. */
 @theme inline static {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --color-accent: var(--accent);
-  --color-ink: #111111;
-  --color-quiet: #595959;
-  --color-line: #bdbdbd;
+  --color-mark: var(--mark);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-quiet: var(--quiet);
+  --color-past: var(--past);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-edge: var(--edge);
+  --color-soft: var(--soft);
+  --color-danger: var(--danger);
   --font-sans: var(--font-crete-round);
   --font-mono: var(--font-geist-mono);
+}
+
+:root {
+  --paper: #ffffff; /* the page, and text on black buttons */
+  --ink: #111111; /* text and black buttons */
+  --quiet: #595959; /* less important text */
+  --past: #6b6b6b; /* days that have gone */
+  --line: #bdbdbd; /* lines between sections */
+  --field: oklch(70.8% 0 0); /* around boxes you type in */
+  --edge: #767676; /* around white buttons */
+  --soft: oklch(92.2% 0 0); /* behind days with events, and things you point at */
+  --danger: #a3171b; /* Delete and Remove */
+  --mark: var(--accent); /* the accent as text, lines and dots on the page */
 }
 
 /* The site's colours, picked in Settings. Each is dark enough for white text on
@@ -39,8 +55,66 @@
   --accent: #111111;
 }
 
+[data-dark] {
+  color-scheme: dark; /* for scrollbars and the browser's date and time boxes */
+  --paper: #181818;
+  --ink: #ededed;
+  --quiet: #a8a8a8;
+  --past: #8f8f8f;
+  --line: #3d3d3d;
+  --field: #6b6b6b;
+  --edge: #8a8a8a;
+  --soft: #333333;
+  --danger: #ff8f8f;
+}
+
+/* The accents are too dark to read on a dark page, so marks get a lighter one. */
+[data-dark],
+[data-dark][data-theme="blue"] {
+  --mark: #8fa3ff;
+}
+[data-dark][data-theme="green"] {
+  --mark: #5cc48d;
+}
+[data-dark][data-theme="purple"] {
+  --mark: #b99af5;
+}
+[data-dark][data-theme="red"] {
+  --mark: #ff8d92;
+}
+[data-dark][data-theme="orange"] {
+  --mark: #ff9f5f;
+}
+[data-dark][data-theme="black"] {
+  --mark: #c9c9c9;
+}
+/* Black would vanish into the page. This is for its square in Settings too. */
+[data-dark][data-theme="black"],
+[data-dark] [data-theme="black"] {
+  --accent: #454545;
+}
+
+/* The map's own buttons, labels and credit. */
+[data-dark] .leaflet-container :is(.leaflet-bar a, .leaflet-tooltip, .leaflet-control-attribution) {
+  background-color: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+}
+[data-dark] .leaflet-container .leaflet-bar a:is(:hover, :focus) {
+  background-color: var(--soft);
+}
+[data-dark] .leaflet-container .leaflet-bar a.leaflet-disabled {
+  color: var(--field);
+}
+[data-dark] .leaflet-container .leaflet-control-attribution a {
+  color: var(--mark);
+}
+[data-dark] .leaflet-container .leaflet-tooltip-top::before {
+  border-top-color: var(--paper);
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--font-crete-round), serif;
 }

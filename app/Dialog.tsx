@@ -25,7 +25,7 @@ export default function Dialog({
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg bg-white p-4 text-ink backdrop:bg-black/50 sm:p-6"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg bg-paper p-4 text-ink backdrop:bg-black/50 sm:p-6"
     >
       <h2 id={titleId} className="text-2xl">
         {title}

@@ -99,21 +99,21 @@ function DayEvent({
         </div>
         <div className="shrink-0 text-right">
           <p className="text-xl">{formatTime(event.start)}</p>
-          {leaveBy && <p className="text-accent">Leave by {formatTime(leaveBy)}</p>}
+          {leaveBy && <p className="text-mark">Leave by {formatTime(leaveBy)}</p>}
         </div>
       </div>
       <div className="mt-4 flex gap-2">
         <button
           aria-label={`Edit ${event.title}`}
           onClick={onEdit}
-          className="h-11.5 border border-[#767676] px-4.5"
+          className="h-11.5 border border-edge px-4.5"
         >
           Edit
         </button>
         <button
           aria-label={`Delete ${event.title}`}
           onClick={onDelete}
-          className="h-11.5 px-4.5 text-[#a3171b]"
+          className="h-11.5 px-4.5 text-danger"
         >
           Delete
         </button>

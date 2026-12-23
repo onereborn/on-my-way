@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ThemeScript />
       </head>
       <body className="min-h-full flex flex-col">
-        <div className="flex min-h-dvh flex-col bg-white text-ink">
+        <div className="flex min-h-dvh flex-col bg-paper text-ink">
           <PlanProvider>
             <TopBar />
             {children}

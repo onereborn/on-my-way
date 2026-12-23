@@ -40,7 +40,7 @@ export default function Planner() {
   return (
     <>
       {error && (
-        <p role="alert" className="sticky top-0 z-10 border-b border-line bg-white p-4">
+        <p role="alert" className="sticky top-0 z-10 border-b border-line bg-paper p-4">
           {error}{" "}
           <button onClick={refresh} className="underline">
             Try again

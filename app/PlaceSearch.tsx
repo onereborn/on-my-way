@@ -85,12 +85,12 @@ export default function PlaceSearch({
             key.preventDefault(); // search, rather than save the form
             search();
           }}
-          className="h-11 w-full min-w-0 border border-neutral-400 px-2"
+          className="h-11 w-full min-w-0 border border-field px-2"
         />
         <button
           type="button"
           onClick={search}
-          className="h-11 shrink-0 border border-[#767676] px-4"
+          className="h-11 shrink-0 border border-edge px-4"
         >
           Search
         </button>
@@ -99,7 +99,7 @@ export default function PlaceSearch({
             aria-label="Matching places"
             // Keeps the box focused, so the list isn't closed before the click lands.
             onMouseDown={(press) => press.preventDefault()}
-            className="absolute inset-x-0 top-full z-10 mt-1 border border-neutral-400 bg-white shadow-lg"
+            className="absolute inset-x-0 top-full z-10 mt-1 border border-field bg-paper shadow-lg"
           >
             {matches.map((match) => {
               const short = shortName(match.name);
@@ -111,7 +111,7 @@ export default function PlaceSearch({
                       clear();
                       onPick({ ...match, name: short });
                     }}
-                    className="block w-full px-2 py-1.5 text-left hover:bg-neutral-200 focus-visible:bg-neutral-200"
+                    className="block w-full px-2 py-1.5 text-left hover:bg-soft focus-visible:bg-soft"
                   >
                     {short}
                     <span className="block text-sm text-quiet">{match.name}</span>

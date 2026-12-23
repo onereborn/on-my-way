@@ -61,7 +61,7 @@ export default function PictureDialog({
             type="button"
             aria-pressed={emoji === picked.emoji}
             onClick={() => setPicked({ ...picked, emoji })}
-            className={`h-11 text-2xl hover:bg-neutral-200 ${
+            className={`h-11 text-2xl hover:bg-soft ${
               emoji === picked.emoji ? "outline-2 outline-ink" : ""
             }`}
           >
@@ -94,13 +94,13 @@ export default function PictureDialog({
         </p>
       )}
       <div className="mt-6 grid grid-cols-2 gap-4">
-        <button type="button" onClick={save} className="h-12 bg-ink text-white">
+        <button type="button" onClick={save} className="h-12 bg-ink text-paper">
           {saving ? "Saving..." : "Save picture"}
         </button>
         <button
           type="button"
           onClick={() => dialog.current?.close()}
-          className="h-12 border border-[#767676]"
+          className="h-12 border border-edge"
         >
           Cancel
         </button>
