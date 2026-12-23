@@ -2,12 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { useLayoutEffect, useMemo, useState } from "react";
-import { saveStartPlace } from "./account";
+import { saveStartPlace, useStartPlace } from "./account";
 import Choices from "./Choices";
 import { formatDistance, formatLength } from "./format";
 import PlaceSearch from "./PlaceSearch";
 import { errorMessage, type Place, type SavedEvent, type TravelMode } from "./requests";
 import { travelModes, useDark, useSettings } from "./settings";
+import { isAt, MY_LOCATION, type Here } from "./useHere";
 import type { useTrip } from "./useTrip";
 
 const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
@@ -17,29 +18,42 @@ export default function TripMap({
   next,
   empty,
   from,
+  fromLastEvent,
   mode,
   way,
   onFrom,
+  locate,
   onMode,
   onEdit,
 }: {
   next?: SavedEvent;
   empty: boolean; // loaded, with nothing coming up
   from?: Place;
+  fromLastEvent: boolean; // it starts from the event they're coming from
   mode: TravelMode;
   way: ReturnType<typeof useTrip>;
-  onFrom: (place: Place | null) => void;
+  // "here" follows where they are, and undefined goes back to the usual way.
+  onFrom: (place: Place | "here" | null | undefined) => void;
+  locate: () => Promise<void>;
   onMode: (mode: TravelMode) => void;
   onEdit: (event: SavedEvent) => void;
 }) {
   const { distance, theme } = useSettings();
   const dark = useDark();
+  const home = useStartPlace();
+  const isHere = from?.name === MY_LOCATION && !(home && isAt(from as Here, home));
   const [typed, setTyped] = useState<string>(); // a starting place not picked yet
   const [locating, setLocating] = useState(false);
   const [fromError, setFromError] = useState<string>();
 
   // Forget what was typed when another page opens, so the next person can't see it.
-  useLayoutEffect(() => () => setTyped(undefined), []);
+  useLayoutEffect(
+    () => () => {
+      setTyped(undefined);
+      setFromError(undefined);
+    },
+    [],
+  );
 
   // Only redraw the pin when it really changes, so the map stays where it was dragged.
   const { title, lat, lng } = next ?? {};
@@ -51,43 +65,42 @@ export default function TripMap({
     [title, lat, lng],
   );
 
-  function start(place: Place) {
-    setTyped(undefined);
-    setFromError(undefined);
-    onFrom(place);
-  }
 
   // Saves the place to their account as their home address, so it's still there after a
   // refresh and on their other devices.
-  async function pick(place: Place, savedName = place.name) {
-    start(place);
+  async function pick(place: Place) {
+    setTyped(undefined);
+    setFromError(undefined);
+    onFrom(place);
     try {
-      await saveStartPlace({ ...place, name: savedName });
+      await saveStartPlace(place);
     } catch (reason) {
       setFromError(`This place wasn't saved for next time. ${errorMessage(reason)}`);
     }
   }
 
-  function locate() {
+  async function startHere() {
     setLocating(true);
     setFromError(undefined);
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setLocating(false);
-        // It gets another name when saved, as they won't always be there.
-        pick(
-          { name: "My location", lat: coords.latitude, lng: coords.longitude },
-          "Saved location",
-        );
-      },
-      () => {
-        setLocating(false);
-        setFromError(
-          "Your browser didn't share your location. Search for a starting place instead.",
-        );
-      },
-      { timeout: 10_000, maximumAge: 60_000 },
-    );
+    try {
+      await locate();
+      setTyped(undefined);
+      onFrom("here");
+    } catch {
+      setFromError("Your browser didn't share your location. Search for a starting place instead.");
+    }
+    setLocating(false);
+  }
+
+  async function saveAsHome({ lat, lng }: Place) {
+    if (home && !confirm(`Change your home from "${home.name}" to where you are now?`)) return;
+    setFromError(undefined);
+    try {
+      await saveStartPlace({ name: "Home", lat, lng });
+      onFrom(undefined);
+    } catch (reason) {
+      setFromError(`Your home wasn't saved. ${errorMessage(reason)}`);
+    }
   }
 
   return (
@@ -107,19 +120,34 @@ export default function TripMap({
                   setTyped(text);
                   onFrom(null);
                 }}
-                onPick={(place) => pick(place)}
+                onPick={pick}
               />
             </div>
           </div>
           <button
             type="button"
-            onClick={() => !locating && locate()}
+            onClick={() => !locating && startHere()}
             className="h-11 border border-edge px-4 whitespace-nowrap max-md:w-full"
           >
             {locating ? "Finding you..." : "Use my location"}
           </button>
         </div>
         {fromError && <p role="alert">{fromError}</p>}
+        {from && (isHere || fromLastEvent) && (
+          <p className="mt-1 text-sm text-quiet wrap-anywhere">
+            {isHere ? "Starting from where you are now." : "Starting from the event before."}
+            {isHere && (
+              <button type="button" onClick={() => saveAsHome(from)} className="ml-2 underline">
+                Save as home
+              </button>
+            )}
+            {home && (
+              <button type="button" onClick={() => onFrom(home)} className="ml-2 underline">
+                Start from {home.name}
+              </button>
+            )}
+          </p>
+        )}
 
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
           <Choices

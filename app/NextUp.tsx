@@ -1,8 +1,8 @@
 "use client";
 
 import { formatDate, formatLength, toDay } from "./format";
-import type { SavedEvent } from "./requests";
-import { useFormatTime } from "./settings";
+import type { SavedEvent, TravelMode, Trip } from "./requests";
+import { useFormatTime, ways } from "./settings";
 import { useNow } from "./useNow";
 
 const MINUTE = 60_000;
@@ -14,12 +14,18 @@ export default function NextUp({
   next,
   leaveBy,
   travelMinutes,
+  following,
+  onward,
+  mode,
 }: {
   loading: boolean;
   empty: boolean; // loaded, with nothing coming up
   next?: SavedEvent;
   leaveBy?: string; // local time from Python, like "2027-01-08T08:30"
   travelMinutes: number; // 0 when nobody knows, so leaveBy is just when it starts
+  following?: SavedEvent; // the event straight after this one
+  onward?: Trip; // the way there from this one
+  mode: TravelMode;
 }) {
   const now = useNow();
   const formatTime = useFormatTime();
@@ -52,6 +58,19 @@ export default function NextUp({
           )}
           <Countdown now={now} leaveBy={leaveBy} travelling={travelMinutes > 0} />
           <Timeline event={next} leaveBy={leaveBy} travelMinutes={travelMinutes} />
+          {following && (
+            <div className="mt-6 border-t border-white/40 pt-4 wrap-anywhere">
+              <p className="text-xl">
+                Then {following.title} at {formatTime(following.start)}
+              </p>
+              {onward && (
+                <p>
+                  {formatLength(onward.minutes)} {ways[mode]} from {next.title}, so leave by{" "}
+                  {formatTime(onward.leaveBy)}
+                </p>
+              )}
+            </div>
+          )}
         </>
       )}
     </section>

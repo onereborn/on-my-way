@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   errorMessage,
   getTrip,
@@ -11,6 +11,18 @@ import {
 } from "./requests";
 
 type Answer = { asked: string; event: string; trip?: Trip; error?: string };
+
+// An event's spot on the map, as somewhere to start from.
+export function usePlaceOf(event?: SavedEvent): Place | undefined {
+  const { place, lat, lng } = event ?? {};
+  return useMemo(
+    () =>
+      place === undefined || lat === undefined || lng === undefined
+        ? undefined
+        : { name: place, lat, lng },
+    [place, lat, lng],
+  );
+}
 
 // The way to an event, once it has a spot on the map and there is a starting place.
 export function useTrip(event: SavedEvent | undefined, from: Place | undefined, mode: TravelMode) {
