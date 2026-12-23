@@ -107,13 +107,20 @@ def find_clashes(events: list[TimedEvent]) -> list[dict]:
     previous = ordered[0]
     for event in ordered[1:]:
         gap = int((event.start - previous.end).total_seconds() // 60)
+        travel = event.travelMinutes
+        
+        if gap < 180 and previous.lat is not None and event.lat is not None:
+            try:
+                travel = get_route(previous.lat, previous.lng, event.lat, event.lng, "walk")["minutes"]
+            except HTTPException:
+                pass  # No route, so keep the typed-in minutes.
 
         if gap < 0:
             message = f"{event.title} starts before {previous.title} ends."
-        elif gap < event.travelMinutes:
+        elif gap < travel:
             message = (
                 f"{previous.title} ends {gap} min before {event.title} starts, "
-                f"but it takes {event.travelMinutes} min to get there."
+                f"but it takes {travel} min to get there."
             )
         else:
             message = None
@@ -123,7 +130,7 @@ def find_clashes(events: list[TimedEvent]) -> list[dict]:
                 {
                     "firstId": previous.id,
                     "secondId": event.id,
-                    "minutesShort": event.travelMinutes - gap,
+                    "minutesShort": travel - gap,
                     "message": message,
                 }
             )
