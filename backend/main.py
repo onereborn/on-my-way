@@ -282,4 +282,4 @@ def edit_event(event_id: str, event: NewEvent):
         row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Event not found")
-    return to_event(row)
+    return to_event(row)
