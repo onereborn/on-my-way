@@ -83,6 +83,16 @@ def get_status(db: sqlite3.Connection, my_id: str, their_id: str) -> str:
     return "sent" if row["fromId"] == my_id else "received"
 
 
+def find_friends(db: sqlite3.Connection, user_id: str, usernames: list[str]) -> set[str]:
+    ids = set()
+    for username in usernames:
+        person = find_person(db, username)
+        if get_status(db, user_id, person["id"]) != "friends":
+            raise HTTPException(status_code=400, detail=f"{username} isn't your friend")
+        ids.add(person["id"])
+    return ids
+
+
 def accept_request(db: sqlite3.Connection, from_id: str, to_id: str) -> bool:
     accepted = db.execute(
         "UPDATE friendships SET accepted = 1 WHERE fromId = ? AND toId = ? AND accepted = 0",
@@ -198,8 +208,13 @@ def remove_friend(username: str, user: CurrentUser):
             """,
             (user["id"], person["id"], person["id"], user["id"]),
         )
-        # They can't go to each other's events any more either.
+        # They can't go to each other's events or be in each other's groups any more either.
         for guest, host in ((user, person), (person, user)):
+            groups = "(SELECT id FROM friendGroups WHERE userId = ?)"
+            db.execute(
+                f"DELETE FROM groupMembers WHERE friendId = ? AND groupId IN {groups}",
+                (guest["id"], host["id"]),
+            )
             hosted = "(SELECT id FROM events WHERE userId = ?)"
             ids = (guest["id"], host["id"])
             db.execute(f"DELETE FROM invites WHERE userId = ? AND eventId IN {hosted}", ids)
@@ -218,12 +233,7 @@ def get_selected(user: CurrentUser):
 @router.put("/api/me/selected-friends")
 def set_selected(selected: SelectedFriends, user: CurrentUser):
     with closing(connect()) as db, db:
-        ids = set()
-        for username in selected.usernames:
-            person = find_person(db, username)
-            if get_status(db, user["id"], person["id"]) != "friends":
-                raise HTTPException(status_code=400, detail=f"{username} isn't your friend")
-            ids.add(person["id"])
+        ids = find_friends(db, user["id"], selected.usernames)
         db.execute("DELETE FROM selectedFriends WHERE userId = ?", (user["id"],))
         db.executemany(
             "INSERT INTO selectedFriends (userId, friendId) VALUES (?, ?)",
