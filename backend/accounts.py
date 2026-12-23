@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from codes import check_code, send_code, send_code_later
 from database import connect
+from settings import is_online
 
 router = APIRouter()
 
@@ -135,6 +136,11 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def cookie_rules() -> dict:
+    # Online, the browser only sends the cookie over https, so nobody can read it on the way.
+    return {"httponly": True, "samesite": "lax", "secure": is_online()}
+
+
 def start_session(db: sqlite3.Connection, response: Response, user_id: str):
     token = secrets.token_urlsafe(32)
     now = int(time.time())
@@ -143,8 +149,7 @@ def start_session(db: sqlite3.Connection, response: Response, user_id: str):
         "INSERT INTO sessions (tokenHash, userId, expires) VALUES (?, ?, ?)",
         (hash_token(token), user_id, now + THIRTY_DAYS),
     )
-    # Add secure=True here when the app goes online with https.
-    response.set_cookie("session", token, max_age=THIRTY_DAYS, httponly=True, samesite="lax")
+    response.set_cookie("session", token, max_age=THIRTY_DAYS, **cookie_rules())
 
 
 SessionCookie = Annotated[str | None, Cookie()]
@@ -217,7 +222,7 @@ def log_in(login: Login, response: Response):
 def log_out(response: Response, session: SessionCookie = None):
     with closing(connect()) as db, db:
         db.execute("DELETE FROM sessions WHERE tokenHash = ?", (hash_token(session or ""),))
-    response.delete_cookie("session", httponly=True, samesite="lax")
+    response.delete_cookie("session", **cookie_rules())
 
 
 @router.get("/api/me")
