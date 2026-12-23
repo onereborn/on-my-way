@@ -77,6 +77,7 @@ export async function getRoute(
   from: Place,
   to: Place,
   mode: TravelMode,
+  arriveBy?: string, // like "2027-01-08T09:00", for how busy the roads will be
 ): Promise<Omit<Trip, "leaveBy">> {
   const query = new URLSearchParams({
     fromLat: String(from.lat),
@@ -85,6 +86,7 @@ export async function getRoute(
     toLng: String(to.lng),
     mode,
   });
+  if (arriveBy) query.set("arriveBy", arriveBy);
   return (await call("GET", `/api/route?${query}`)).json();
 }
 

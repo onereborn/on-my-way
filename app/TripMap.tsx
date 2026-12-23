@@ -124,6 +124,9 @@ export default function TripMap({
             {!way.finding && way.trip && (
               <span className="text-xl">
                 {formatLength(way.trip.minutes)}, {formatDistance(way.trip.km, distance)}
+                {mode === "drive" && (
+                  <span className="block text-sm text-quiet">With usual traffic and parking</span>
+                )}
               </span>
             )}
             {way.error && (
