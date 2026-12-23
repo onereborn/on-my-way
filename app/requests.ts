@@ -1,3 +1,4 @@
+import type { AccountSettings } from "./settings";
 import type { CalendarEvent } from "./types";
 
 // What the Python backend accepts and returns (see backend/main.py).
@@ -26,6 +27,7 @@ export type User = {
   verified?: boolean; // whether they typed in the code we emailed them
   home?: Place | null; // where their trips usually start
   picture?: Picture | null; // null until they choose one
+  settings?: Partial<AccountSettings> | null; // null until they change one
 };
 
 // Someone else, as much as you can see of them.
@@ -153,6 +155,11 @@ export async function removeHome() {
 
 export async function savePicture(picture: Picture): Promise<User> {
   return (await call("PUT", "/api/me/picture", picture)).json();
+}
+
+// Only send the ones that changed.
+export async function saveAccountSettings(change: Partial<AccountSettings>) {
+  await call("PATCH", "/api/me/settings", change);
 }
 
 // Logs them in as well.
