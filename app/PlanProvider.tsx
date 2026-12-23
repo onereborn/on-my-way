@@ -58,8 +58,10 @@ function useLoadedPlan() {
   const account = useAccount();
   const person = account && account.id; // null when logged out, undefined until we know
   const [shownTo, setShownTo] = useState(person);
+  const [visit, setVisit] = useState(0); // goes up when someone leaves (see LoggedInOnly.tsx)
   if (person !== shownTo) {
     setShownTo(person);
+    if (shownTo) setVisit(visit + 1);
     setPlan(undefined);
     setError(undefined);
     setFrom(undefined);
@@ -97,6 +99,7 @@ function useLoadedPlan() {
   }, [refresh]);
 
   return {
+    visit,
     plan,
     error,
     setError,
