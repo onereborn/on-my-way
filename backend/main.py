@@ -26,7 +26,7 @@ class NewEvent(BaseModel):
     place: str = Field(min_length=1)
     start: NaiveDatetime
     end: NaiveDatetime | None = None
-    travelMinutes: int = Field(ge=0)
+    travelMinutes: int = Field(default=0, ge=0)  # 0 means nobody has filled it in.
     readyMinutes: int = Field(default=0, ge=0)  # Saved for later, not used yet.
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
