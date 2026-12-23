@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from database import connect
 from emails import send_email
 
-Purpose = Literal["verify", "reset"]
+Purpose = Literal["verify", "reset", "change"]
 
 FIFTEEN_MINUTES = 60 * 15
 ONE_MINUTE = 60
@@ -19,6 +19,7 @@ TRIES = 5
 SUBJECTS = {
     "verify": "Check your email for OnMyWay",
     "reset": "Reset your OnMyWay password",
+    "change": "Check your new email for OnMyWay",
 }
 
 
@@ -42,8 +43,9 @@ def create_table():
 create_table()
 
 
-def hash_code(code: str, user_id: str) -> bytes:
-    return hashlib.scrypt(code.encode(), salt=user_id.encode(), n=2**14, r=8, p=5)
+def hash_code(code: str, user_id: str, email: str) -> bytes:
+    # The email is part of it, so a code only works for the address it was sent to.
+    return hashlib.scrypt(code.encode(), salt=f"{user_id} {email}".encode(), n=2**14, r=8, p=5)
 
 
 def send_code(user: dict, purpose: Purpose):
@@ -63,7 +65,7 @@ def send_code(user: dict, purpose: Purpose):
             (
                 user["id"],
                 purpose,
-                hash_code(code, user["id"]),
+                hash_code(code, user["id"], user["email"]),
                 now,
                 now + FIFTEEN_MINUTES,
                 TRIES,
@@ -93,7 +95,7 @@ def send_code_later(user: dict, purpose: Purpose):
         print(f"Code not sent: {error.detail}", flush=True)
 
 
-def check_code(user_id: str, purpose: Purpose, code: str) -> bool:
+def check_code(user_id: str, email: str, purpose: Purpose, code: str) -> bool:
     with closing(connect()) as db, db:
         # Use up a try before checking, so lots of guesses at once don't get extra tries.
         row = db.execute(
@@ -105,7 +107,7 @@ def check_code(user_id: str, purpose: Purpose, code: str) -> bool:
             (user_id, purpose, int(time.time())),
         ).fetchone()
 
-    code_hash = hash_code(code, user_id)
+    code_hash = hash_code(code, user_id, email)
     if row is None or not hmac.compare_digest(code_hash, row["codeHash"]):
         return False
 

@@ -36,19 +36,21 @@ Email = Annotated[
 ]
 
 
+Username = Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{3,20}$")]
 NewPassword = Annotated[str, Field(min_length=8, max_length=128)]
+Password = Annotated[str, Field(max_length=128)]
 Code = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
 
 
 class NewAccount(BaseModel):
     email: Email
-    username: str = Field(pattern=r"^[A-Za-z0-9_]{3,20}$")
+    username: Username
     password: NewPassword
 
 
 class Login(BaseModel):
     email: Email
-    password: str = Field(max_length=128)
+    password: Password
 
 
 class VerifyEmail(BaseModel):
@@ -229,6 +231,19 @@ def start_session(db: sqlite3.Connection, response: Response, user_id: str):
     response.set_cookie("session", token, max_age=THIRTY_DAYS, **cookie_rules())
 
 
+def save_password(user_id: str, password: str, response: Response):
+    salt = secrets.token_bytes(16)
+    password_hash = hash_password(password, salt)
+    with closing(connect()) as db, db:
+        db.execute(
+            "UPDATE users SET salt = ?, passwordHash = ? WHERE id = ?",
+            (salt, password_hash, user_id),
+        )
+        # Log out everywhere else, in case someone else knew the old password.
+        db.execute("DELETE FROM sessions WHERE userId = ?", (user_id,))
+        start_session(db, response, user_id)
+
+
 SessionCookie = Annotated[str | None, Cookie()]
 
 
@@ -355,7 +370,7 @@ def change_settings(change: ChangeSettings, user: CurrentUser):
 
 @router.post("/api/verify")
 def verify_email(request: VerifyEmail, user: CurrentUser):
-    if not check_code(user["id"], "verify", request.code):
+    if not check_code(user["id"], user["email"], "verify", request.code):
         raise HTTPException(status_code=400, detail="That code is wrong or has run out")
     with closing(connect()) as db, db:
         db.execute("UPDATE users SET verified = 1 WHERE id = ?", (user["id"],))
@@ -386,19 +401,13 @@ def forgot_password(request: ForgotPassword, background: BackgroundTasks):
 def reset_password(request: ResetPassword, response: Response):
     with closing(connect()) as db:
         user = db.execute("SELECT * FROM users WHERE email = ?", (request.email,)).fetchone()
-    if not check_code(user["id"] if user else "nobody", "reset", request.code):
+    user_id = user["id"] if user else "nobody"
+    if not check_code(user_id, request.email, "reset", request.code):
         raise HTTPException(status_code=400, detail="That code is wrong or has run out")
 
-    salt = secrets.token_bytes(16)
-    password_hash = hash_password(request.password, salt)
+    save_password(user_id, request.password, response)
     with closing(connect()) as db, db:
         # Getting the code proves the email is theirs, so it counts as verified too.
-        db.execute(
-            "UPDATE users SET salt = ?, passwordHash = ?, verified = 1 WHERE id = ?",
-            (salt, password_hash, user["id"]),
-        )
+        db.execute("UPDATE users SET verified = 1 WHERE id = ?", (user_id,))
         forget_login_tries(db, request.email)
-        # Log out everywhere, in case someone else knew the old password.
-        db.execute("DELETE FROM sessions WHERE userId = ?", (user["id"],))
-        start_session(db, response, user["id"])
     return {**to_user(user), "verified": True}
