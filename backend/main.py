@@ -27,7 +27,7 @@ class NewEvent(BaseModel):
     start: NaiveDatetime
     end: NaiveDatetime | None = None
     travelMinutes: int = Field(ge=0)
-    readyMinutes: int = Field(ge=0)
+    readyMinutes: int = Field(default=0, ge=0)  # Saved for later, not used yet.
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
 
@@ -94,8 +94,8 @@ def to_text(time: NaiveDatetime) -> str:
     return time.isoformat(timespec="minutes")
 
 
-def leave_by(start: NaiveDatetime, travel_minutes: int, ready_minutes: int) -> NaiveDatetime:
-    return start - timedelta(minutes=travel_minutes + ready_minutes)
+def leave_by(start: NaiveDatetime, travel_minutes: int) -> NaiveDatetime:
+    return start - timedelta(minutes=travel_minutes)
 
 
 def find_clashes(events: list[TimedEvent]) -> list[dict]:
@@ -150,7 +150,7 @@ def health():
 
 @app.post("/api/leave-by")
 def get_leave_by(event: CalendarEvent):
-    leave_time = leave_by(event.start, event.travelMinutes, event.readyMinutes)
+    leave_time = leave_by(event.start, event.travelMinutes)
     return {"leaveBy": to_text(leave_time)}
 
 
@@ -216,7 +216,7 @@ def get_trip(
 
     route = get_route(fromLat, fromLng, row["lat"], row["lng"], mode)
     start = datetime.fromisoformat(row["start"])
-    leave_time = leave_by(start, route["minutes"], row["readyMinutes"])
+    leave_time = leave_by(start, route["minutes"])
     return {"leaveBy": to_text(leave_time), **route}
 
 @app.put("/api/events/{event_id}")
