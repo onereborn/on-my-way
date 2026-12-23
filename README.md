@@ -1,45 +1,33 @@
 # OnMyWay
 
-**The calendar that gets you there on time.**
-
-OnMyWay is a calendar for students. It works out how long it takes to get to your next event, tells you when to leave, and warns you when there isn't enough time to get from one event to another.
+**A calendar that tells you when to leave, not just when things start.**
 
 ![OnMyWay showing when to leave for a study group, with the route on a map](docs/screenshot.jpg)
 
-Made for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), where the theme is **Tech for Student & Community Life**.
+We're students, and most days we're moving between classes, work, clubs and friends. It's easy to forget how long it takes to get from one to the next, and some people are late all the time because of it. OnMyWay is our way of helping them.
 
-## Why we made it
+We're making it for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), where the theme is Tech for Student & Community Life.
 
-Students spend the day moving between classes, work, clubs and friends. A normal calendar tells you when something starts, but not when to set off, so it's easy to end up late. OnMyWay works that out for you.
+## What it does
 
-## Features
+Add an event and search for the place. OnMyWay finds the route from where you usually start and counts down to when you need to leave. The map shows the way there, and you can switch between walking, biking and driving.
 
-- **Leave-by times:** a countdown to when you need to set off, based on the real route
-- **Map:** the way to your next event, whether you walk, bike or drive
-- **Clash warnings:** a warning when two events are too close together to get between them
-- **Alerts:** a reminder in the app when it's nearly time to leave
-- **Calendar:** a month view where you can add, edit and delete events, with a search for places
-- **Accounts:** a private calendar, with email confirmation and password reset
-- **Settings:** your usual starting place, how you travel, colours, and time and distance units
+It also:
 
-### Coming next
+- warns you if there isn't enough time to get from one event to the next
+- reminds you in the app when it's nearly time to go
+- keeps your calendar private to your account
+- lets you change the colours, the clock, and km or miles
 
-- Friends, profile pictures and weekly repeating events, which the back end can already do
-- Choosing which friends can see each event
-- Inviting friends to events
-- "When are we all free?", to find a time that suits everyone
+## What's next
 
-Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) shows what we're working on now.
+Friends, emoji profile pictures and weekly events work in the back end but aren't on the website yet. After those, we want you to be able to choose which friends see each event, send invites, and find a time when everyone is free. Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full list.
 
-## How it works
+## How it's built
 
-The website shows the calendar and the map. The back end does the thinking: it finds places, gets the real travel time, and works out leave-by times and clashes.
+The website is in `app/`. It uses Next.js, React, TypeScript and Tailwind CSS, with Leaflet and MapLibre for the map.
 
-| Part | Built with |
-|---|---|
-| Website | Next.js, React, TypeScript, Tailwind CSS |
-| Map | Leaflet, MapLibre |
-| Back end | Python, FastAPI, SQLite |
+The back end is in `backend/`. It's written in Python with FastAPI and SQLite, and it's the part that finds places, gets the travel time and works out when you should leave.
 
 ## Run it yourself
 
@@ -98,24 +86,16 @@ npm run dev
 
 Then open http://localhost:3000 and sign up. Your 6-digit email code shows up in the back end's terminal, so you don't need to set up an email.
 
-To see everything the back end can do, open http://localhost:8000/docs.
+You can also try the back end by itself at http://localhost:8000/docs.
 
 ### Sending real emails (optional)
 
-To send the codes by email, make a file called `.env.local` in the project folder with a Gmail address and an [app password](https://myaccount.google.com/apppasswords). Git ignores this file, so it stays private.
+If you want the codes to arrive by email, make a file called `.env.local` in the project folder. Put in a Gmail address and an [app password](https://myaccount.google.com/apppasswords) for it. Git ignores this file, so it won't get uploaded.
 
 ```text
 EMAIL_ADDRESS=you@gmail.com
 EMAIL_APP_PASSWORD=your-app-password
 ```
-
-## Project layout
-
-| Folder | What's in it |
-|---|---|
-| `app/` | The website |
-| `backend/` | The Python back end |
-| `public/` | Logos |
 
 ## Team
 
@@ -124,7 +104,7 @@ EMAIL_APP_PASSWORD=your-app-password
 
 ## Credits
 
-Places and routes come from [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, using [Nominatim](https://nominatim.org) and the [FOSSGIS routing service](https://routing.openstreetmap.de). Map tiles are from [OpenFreeMap](https://openfreemap.org).
+The places and routes come from [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through [Nominatim](https://nominatim.org) and the [FOSSGIS routing service](https://routing.openstreetmap.de). The map itself is from [OpenFreeMap](https://openfreemap.org).
 
 ## License
 
