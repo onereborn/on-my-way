@@ -9,7 +9,9 @@ import {
   getMe,
   isLoggedOut,
   listEvents,
+  listPeople,
   type Clash,
+  type People,
   type Place,
   type SavedEvent,
   type TravelMode,
@@ -20,19 +22,23 @@ import { useTrip } from "./useTrip";
 type Plan = {
   events: SavedEvent[];
   clashes: Clash[];
+  people: People; // friends and friend requests
   next?: SavedEvent;
   leaveBy?: string;
 };
 
 async function loadPlan(): Promise<Plan> {
-  const events = await listEvents(); // already in time order
+  const [events, people] = await Promise.all([
+    listEvents(), // already in time order
+    listPeople(),
+  ]);
   const now = new Date();
   const next = events.find((event) => new Date(event.start) > now);
   const [clashes, leaveBy] = await Promise.all([
     getClashes(events),
     next && getLeaveBy(next),
   ]);
-  return { events, clashes, next, leaveBy };
+  return { events, clashes, people, next, leaveBy };
 }
 
 function useLoadedPlan() {
