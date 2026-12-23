@@ -72,7 +72,27 @@ def check_host(db: sqlite3.Connection, event_id: str, user_id: str):
         )
 
 
-def list_guests(db: sqlite3.Connection, event_id: str) -> list[dict]:
+def find_shared_event(db: sqlite3.Connection, event_id: str, user_id: str) -> str:
+    # A guest's calendar has a copy of the event, so this finds the one the copy came from.
+    # Only the host and the people invited can see it.
+    event = db.execute(
+        """
+        SELECT id FROM events
+        WHERE id = COALESCE(
+            (SELECT hostEventId FROM events WHERE id = :event AND userId = :me), :event
+        ) AND (
+            userId = :me
+            OR EXISTS (SELECT 1 FROM invites WHERE eventId = events.id AND userId = :me)
+        )
+        """,
+        {"event": event_id, "me": user_id},
+    ).fetchone()
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return event["id"]
+
+
+def list_guests(db: sqlite3.Connection, event_id: str, user_id: str) -> list[dict]:
     rows = db.execute(
         """
         SELECT users.*, invites.answer FROM invites JOIN users ON users.id = invites.userId
@@ -81,7 +101,11 @@ def list_guests(db: sqlite3.Connection, event_id: str) -> list[dict]:
         """,
         (event_id,),
     ).fetchall()
-    return [{**to_person(row, "friends"), "answer": row["answer"]} for row in rows]
+    # Guests might not know each other, so say how each one knows the person looking.
+    return [
+        {**to_person(row, get_status(db, user_id, row["id"])), "answer": row["answer"]}
+        for row in rows
+    ]
 
 
 def answer_invite(db: sqlite3.Connection, event_id: str, user_id: str, answer: str):
@@ -157,12 +181,11 @@ def decline_invite(event_id: str, user: CurrentUser):
         delete_copy(db, event_id, user["id"])
 
 
-# Who you've invited to your event, with their answers.
+# Who's invited, with their answers. The host and everyone who's invited can see it.
 @router.get("/api/events/{event_id}/invites")
 def get_guests(event_id: str, user: CurrentUser):
     with closing(connect()) as db:
-        check_host(db, event_id, user["id"])
-        return list_guests(db, event_id)
+        return list_guests(db, find_shared_event(db, event_id, user["id"]), user["id"])
 
 
 @router.post("/api/events/{event_id}/invites", status_code=201)
@@ -178,7 +201,7 @@ def send_invites(event_id: str, invites: SendInvites, user: CurrentUser):
                 "INSERT OR IGNORE INTO invites (eventId, userId) VALUES (?, ?)",
                 (event_id, person["id"]),
             )
-        return list_guests(db, event_id)
+        return list_guests(db, event_id, user["id"])
 
 
 @router.delete("/api/events/{event_id}/invites/{username}", status_code=204)
