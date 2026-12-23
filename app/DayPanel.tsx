@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { formatDate } from "./format";
-import { getLeaveBy, type SavedEvent } from "./requests";
+import { getLeaveBy, type Place, type SavedEvent, type TravelMode } from "./requests";
 import { useFormatTime } from "./settings";
+import { useTrip } from "./useTrip";
 
 // The events on the day picked in the calendar.
 export default function DayPanel({
@@ -11,6 +12,8 @@ export default function DayPanel({
   events,
   nextId,
   nextLeaveBy,
+  from,
+  mode,
   onEdit,
   onDelete,
 }: {
@@ -18,6 +21,8 @@ export default function DayPanel({
   events?: SavedEvent[]; // missing until they have loaded
   nextId?: string;
   nextLeaveBy?: string; // from the map, so the next event matches the blue panel
+  from?: Place;
+  mode: TravelMode;
   onEdit: (event: SavedEvent) => void;
   onDelete: (event: SavedEvent) => void;
 }) {
@@ -34,7 +39,10 @@ export default function DayPanel({
             <DayEvent
               key={event.id}
               event={event}
-              mapLeaveBy={event.id === nextId ? nextLeaveBy : undefined}
+              isNext={event.id === nextId}
+              nextLeaveBy={nextLeaveBy}
+              from={from}
+              mode={mode}
               onEdit={() => onEdit(event)}
               onDelete={() => onDelete(event)}
             />
@@ -47,20 +55,31 @@ export default function DayPanel({
 
 function DayEvent({
   event,
-  mapLeaveBy,
+  isNext,
+  nextLeaveBy,
+  from,
+  mode,
   onEdit,
   onDelete,
 }: {
   event: SavedEvent;
-  mapLeaveBy?: string;
+  isNext: boolean;
+  nextLeaveBy?: string;
+  from?: Place;
+  mode: TravelMode;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const formatTime = useFormatTime();
   const [typedLeaveBy, setLeaveBy] = useState<string>();
-  const leaveBy = mapLeaveBy ?? typedLeaveBy;
+  // The map has already found the way to the next event, so don't ask again.
+  const { trip } = useTrip(isNext ? undefined : event, from, mode);
+  const mapLeaveBy = isNext ? nextLeaveBy : trip?.leaveBy;
+  // Older events can have minutes that were typed in. With neither, nobody knows.
+  const leaveBy = mapLeaveBy ?? (event.travelMinutes > 0 ? typedLeaveBy : undefined);
 
   useEffect(() => {
+    if (event.travelMinutes === 0) return;
     let current = true;
     getLeaveBy(event).then(
       (time) => current && setLeaveBy(time),

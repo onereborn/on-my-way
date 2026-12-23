@@ -10,7 +10,7 @@ const seenAlerts = createSaved<{ keys: string[] }>("omw-seen-alerts", { keys: []
 
 // What the bell shows: nearly time to leave, clashes found by Python, and friend requests.
 export function useAlerts() {
-  const { plan, leaveBy } = usePlan();
+  const { plan, leaveBy, travelMinutes } = usePlan();
   const { alertMinutes } = useSettings();
   const { keys: seen } = seenAlerts.useSaved();
   const formatTime = useFormatTime();
@@ -22,13 +22,16 @@ export function useAlerts() {
     const minutes = Math.round((new Date(leaveBy).getTime() - now.getTime()) / 60_000);
     if (minutes <= alertMinutes) {
       const due = minutes <= 0;
+      const when = due ? "now" : `in ${formatLength(minutes)}`;
+      const start = formatTime(next.start);
+      const travelling = travelMinutes > 0; // or else it can only say when the event starts
       alerts.push({
         // Counts as new again once it is time to go.
         key: `leave ${next.id} ${next.start} ${due ? "now" : "soon"}`,
-        title: due
-          ? `Leave now for ${next.title}`
-          : `Leave for ${next.title} in ${formatLength(minutes)}`,
-        detail: `Leave by ${formatTime(leaveBy)} to be at ${next.place} for ${formatTime(next.start)}.`,
+        title: travelling ? `Leave ${when} for ${next.title}` : `${next.title} starts ${when}`,
+        detail: travelling
+          ? `Leave by ${formatTime(leaveBy)} to be at ${next.place} for ${start}.`
+          : `It starts at ${start} at ${next.place}.`,
       });
     }
   }

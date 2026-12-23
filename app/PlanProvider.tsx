@@ -27,7 +27,7 @@ type Plan = {
   leaveBy?: string;
 };
 
-async function loadPlan(): Promise<Plan> {
+async function loadPlan(mode: TravelMode): Promise<Plan> {
   const [events, people] = await Promise.all([
     listEvents(), // already in time order
     listPeople(),
@@ -35,7 +35,7 @@ async function loadPlan(): Promise<Plan> {
   const now = new Date();
   const next = events.find((event) => new Date(event.start) > now);
   const [clashes, leaveBy] = await Promise.all([
-    getClashes(events),
+    getClashes(events, mode),
     next && getLeaveBy(next),
   ]);
   return { events, clashes, people, next, leaveBy };
@@ -82,14 +82,14 @@ function useLoadedPlan() {
         if (mine === latest.current) setAccount(user);
       }, failed);
     }
-    return loadPlan().then((loaded) => {
+    return loadPlan(mode).then((loaded) => {
       if (mine !== latest.current) return;
       setPlan(loaded);
       setError(undefined);
     }, failed);
-  }, [person]);
+  }, [person, mode]);
 
-  // Load now and when someone logs in or out, then every minute so "next event" stays right.
+  // Load now, and when someone logs in or out or picks walk, bike or drive. Then every minute so "next event" stays right.
   useEffect(() => {
     refresh();
     const timer = setInterval(refresh, 60_000);
@@ -106,7 +106,8 @@ function useLoadedPlan() {
     mode,
     setMode,
     way,
-    // The map's time when there is a way there, or else the typed-in time.
+    // The map's time when there is a way there, or else from minutes typed in before
+    // the map did this. With neither, there are 0 minutes and it's just the start time.
     leaveBy: way.trip?.leaveBy ?? plan?.leaveBy,
     travelMinutes: way.trip?.minutes ?? plan?.next?.travelMinutes ?? 0,
   };
