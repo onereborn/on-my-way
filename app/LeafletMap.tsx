@@ -4,7 +4,7 @@ import { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { mapStyle } from "./mapStyle";
 import type { Place } from "./requests";
 
@@ -39,7 +39,9 @@ export default function LeafletMap({
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>(null);
 
-  useEffect(() => {
+  // A layout effect, so the map is gone the moment the page is hidden. Any later
+  // and it would try to resize to nothing.
+  useLayoutEffect(() => {
     if (!box.current) return;
     const made = L.map(box.current, { scrollWheelZoom: false, minZoom: 2, maxZoom: 19 });
     map.current = made;

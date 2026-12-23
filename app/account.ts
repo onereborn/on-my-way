@@ -3,9 +3,8 @@ import { getMe, removeHome, saveHome, type Place, type User } from "./requests";
 import { saveSettings, useSettings } from "./settings";
 
 // Who is logged in, shared by the whole website.
-// Null when logged out, and undefined until the backend has told us.
+// Null when logged out, and undefined until PlanProvider has asked the backend.
 let account: User | null | undefined;
-let asked = false;
 const listeners = new Set<() => void>();
 
 export function setAccount(next: User | null) {
@@ -15,13 +14,6 @@ export function setAccount(next: User | null) {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  if (!asked) {
-    asked = true;
-    getMe().then(
-      (user) => account === undefined && setAccount(user), // unless they just logged in
-      () => (asked = false), // the backend is off, so ask again later
-    );
-  }
   return () => {
     listeners.delete(listener);
   };

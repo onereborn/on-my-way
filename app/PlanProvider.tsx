@@ -7,6 +7,7 @@ import {
   getClashes,
   getLeaveBy,
   getMe,
+  isLoggedOut,
   listEvents,
   type Clash,
   type Place,
@@ -48,7 +49,8 @@ function useLoadedPlan() {
   const way = useTrip(plan?.next, from, mode);
 
   // Someone logged in or out, so clear everything the last person had on screen.
-  const person = useAccount()?.id;
+  const account = useAccount();
+  const person = account && account.id; // null when logged out, undefined until we know
   const [shownTo, setShownTo] = useState(person);
   if (person !== shownTo) {
     setShownTo(person);
@@ -61,27 +63,32 @@ function useLoadedPlan() {
   const latest = useRef(0); // so a slow answer for the last person is ignored
   const refresh = useCallback(() => {
     const mine = ++latest.current;
-    return loadPlan().then(
-      (loaded) => {
-        if (mine !== latest.current) return;
-        setPlan(loaded);
-        setError(undefined);
-      },
-      (reason) => {
-        if (mine !== latest.current) return;
-        setError(errorMessage(reason));
-        // They might have logged out in another tab, so check who is logged in.
-        getMe().then(setAccount, () => {});
-      },
-    );
-  }, []);
+    const failed = (reason: unknown) => {
+      if (mine !== latest.current) return;
+      // Their log in ran out, or they logged out in another tab.
+      if (isLoggedOut(reason)) setAccount(null);
+      else setError(errorMessage(reason));
+    };
+    if (person === null) return Promise.resolve(); // nothing to load when logged out
+    // Find out who they are first. That changes the account, which loads the plan.
+    if (person === undefined) {
+      return getMe().then((user) => {
+        if (mine === latest.current) setAccount(user);
+      }, failed);
+    }
+    return loadPlan().then((loaded) => {
+      if (mine !== latest.current) return;
+      setPlan(loaded);
+      setError(undefined);
+    }, failed);
+  }, [person]);
 
   // Load now and when someone logs in or out, then every minute so "next event" stays right.
   useEffect(() => {
     refresh();
     const timer = setInterval(refresh, 60_000);
     return () => clearInterval(timer);
-  }, [refresh, person]);
+  }, [refresh]);
 
   return {
     plan,
