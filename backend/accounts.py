@@ -50,6 +50,12 @@ class VerifyEmail(BaseModel):
     code: Code
 
 
+class Home(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
 class ForgotPassword(BaseModel):
     email: Email
 
@@ -72,14 +78,23 @@ def create_tables():
                 username TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 salt BLOB NOT NULL,
                 passwordHash BLOB NOT NULL,
-                verified INTEGER NOT NULL DEFAULT 0
+                verified INTEGER NOT NULL DEFAULT 0,
+                homeName TEXT,
+                homeLat REAL,
+                homeLng REAL
             )
             """
         )
-        # Accounts made before email checking don't have this column yet.
+        # Older databases don't have these columns yet.
         columns = [row["name"] for row in db.execute("PRAGMA table_info(users)")]
-        if "verified" not in columns:
-            db.execute("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0")
+        for column, kind in (
+            ("verified", "INTEGER NOT NULL DEFAULT 0"),
+            ("homeName", "TEXT"),
+            ("homeLat", "REAL"),
+            ("homeLng", "REAL"),
+        ):
+            if column not in columns:
+                db.execute(f"ALTER TABLE users ADD COLUMN {column} {kind}")
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS sessions (
@@ -92,12 +107,17 @@ def create_tables():
 
 
 def to_user(row: sqlite3.Row) -> dict:
-    # Only what the website needs, so never the password or salt.
+    # Never the password or salt. Only send this to the person it's about,
+    # because it has their email and home address in it.
+    home = None
+    if row["homeName"] is not None:
+        home = {"name": row["homeName"], "lat": row["homeLat"], "lng": row["homeLng"]}
     return {
         "id": row["id"],
         "username": row["username"],
         "email": row["email"],
         "verified": bool(row["verified"]),
+        "home": home,
     }
 
 
@@ -175,6 +195,7 @@ def sign_up(account: NewAccount, response: Response, background: BackgroundTasks
         "username": account.username,
         "email": account.email,
         "verified": False,
+        "home": None,
     }
     background.add_task(send_code_later, user, "verify")
     return user
@@ -202,6 +223,25 @@ def log_out(response: Response, session: SessionCookie = None):
 @router.get("/api/me")
 def get_me(user: CurrentUser):
     return user
+
+
+@router.put("/api/me/home")
+def set_home(home: Home, user: CurrentUser):
+    with closing(connect()) as db, db:
+        db.execute(
+            "UPDATE users SET homeName = ?, homeLat = ?, homeLng = ? WHERE id = ?",
+            (home.name, home.lat, home.lng, user["id"]),
+        )
+    return {**user, "home": home}
+
+
+@router.delete("/api/me/home", status_code=204)
+def remove_home(user: CurrentUser):
+    with closing(connect()) as db, db:
+        db.execute(
+            "UPDATE users SET homeName = NULL, homeLat = NULL, homeLng = NULL WHERE id = ?",
+            (user["id"],),
+        )
 
 @router.post("/api/verify")
 def verify_email(request: VerifyEmail, user: CurrentUser):
