@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { toDay } from "./format";
-import MinutesField from "./MinutesField";
 import PlaceSearch from "./PlaceSearch";
 import {
   addEvent,
@@ -12,6 +11,7 @@ import {
   type Place,
   type SavedEvent,
 } from "./requests";
+import TravelTime from "./TravelTime";
 
 const field = "block h-11 w-full border border-neutral-400 px-2";
 
@@ -54,7 +54,9 @@ export default function EventForm({
       lng: onMap ? pin.lng : undefined,
       start: `${date}T${start}`,
       end: end ? `${endDate}T${end}` : undefined,
-      travelMinutes: Number(text("travelMinutes")),
+      // The map works this out now. Older events keep the minutes typed in for them,
+      // for when there is no way to be found, unless they move somewhere else.
+      travelMinutes: event?.place === text("place") ? event.travelMinutes : 0,
       readyMinutes: event?.readyMinutes ?? 0, // not in the form, so left as it was
     };
     // Python replaces the whole event, so keep what this form can't show:
@@ -100,11 +102,7 @@ export default function EventForm({
             setPin(picked);
           }}
         />
-        <p className="text-sm text-quiet">
-          {onMap
-            ? "This place is on the map."
-            : "To put it on the map, search and pick a match."}
-        </p>
+        <TravelTime to={onMap ? pin : undefined} />
       </div>
       <label className="col-span-2">
         Date
@@ -138,13 +136,6 @@ export default function EventForm({
         />
         {endsNextDay && <span className="text-sm text-quiet">Ends the next day</span>}
       </label>
-      <div className="col-span-2">
-        <MinutesField
-          label="Travel time"
-          name="travelMinutes"
-          defaultMinutes={event?.travelMinutes ?? 0}
-        />
-      </div>
       {error && (
         <p role="alert" className="col-span-2">
           {error}

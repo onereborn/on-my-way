@@ -19,7 +19,7 @@ export default function NextUp({
   empty: boolean; // loaded, with nothing coming up
   next?: SavedEvent;
   leaveBy?: string; // local time from Python, like "2027-01-08T08:30"
-  travelMinutes: number; // what that leave-by time was worked out from
+  travelMinutes: number; // 0 when nobody knows, so leaveBy is just when it starts
 }) {
   const now = useNow();
   const formatTime = useFormatTime();
@@ -43,13 +43,14 @@ export default function NextUp({
       {next && leaveBy && now && (
         <>
           <h2 className="mt-3 text-[clamp(3.5rem,4.7vw,6rem)] leading-none md:mt-4">
-            Leave by <span className="block whitespace-nowrap">{formatTime(leaveBy)}</span>
+            {travelMinutes > 0 ? "Leave by" : "Starts at"}{" "}
+            <span className="block whitespace-nowrap">{formatTime(leaveBy)}</span>
           </h2>
           {/* Leaving the day before, for events just after midnight. */}
           {leaveBy.slice(0, 10) !== next.start.slice(0, 10) && (
             <p className="mt-2 text-xl">on {formatDate(leaveBy)}</p>
           )}
-          <Countdown now={now} leaveBy={leaveBy} />
+          <Countdown now={now} leaveBy={leaveBy} travelling={travelMinutes > 0} />
           <Timeline event={next} leaveBy={leaveBy} travelMinutes={travelMinutes} />
         </>
       )}
@@ -57,14 +58,24 @@ export default function NextUp({
   );
 }
 
-function Countdown({ now, leaveBy }: { now: Date; leaveBy: string }) {
+function Countdown({
+  now,
+  leaveBy,
+  travelling,
+}: {
+  now: Date;
+  leaveBy: string;
+  travelling: boolean;
+}) {
   const minutes = Math.round((new Date(leaveBy).getTime() - now.getTime()) / MINUTE);
-  if (minutes <= 0) return <p className="mt-5 text-4xl md:mt-7">Leave now</p>;
+  if (minutes <= 0) {
+    return <p className="mt-5 text-4xl md:mt-7">{travelling ? "Leave now" : "Starting now"}</p>;
+  }
 
   return (
     <div className="mt-5 md:mt-7">
       <p className="text-4xl">{formatLength(minutes)}</p>
-      <p className="text-lg">until you leave</p>
+      <p className="text-lg">{travelling ? "until you leave" : "until it starts"}</p>
     </div>
   );
 }

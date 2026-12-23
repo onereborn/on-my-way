@@ -95,6 +95,8 @@ export default function Planner() {
               events={plan?.events.filter((event) => event.start.startsWith(day))}
               nextId={plan?.next?.id}
               nextLeaveBy={way.trip?.leaveBy}
+              from={from}
+              mode={mode}
               onEdit={setForm}
               onDelete={remove}
             />

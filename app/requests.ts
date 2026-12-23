@@ -72,10 +72,26 @@ export async function getTrip(id: string, from: Place, mode: TravelMode): Promis
   return (await call("GET", `/api/events/${encodeURIComponent(id)}/trip?${query}`)).json();
 }
 
+// The way between two places, for an event that isn't saved yet.
+export async function getRoute(
+  from: Place,
+  to: Place,
+  mode: TravelMode,
+): Promise<Omit<Trip, "leaveBy">> {
+  const query = new URLSearchParams({
+    fromLat: String(from.lat),
+    fromLng: String(from.lng),
+    toLat: String(to.lat),
+    toLng: String(to.lng),
+    mode,
+  });
+  return (await call("GET", `/api/route?${query}`)).json();
+}
+
 // Python can only compare events that have an end time.
-export async function getClashes(events: SavedEvent[]): Promise<Clash[]> {
+export async function getClashes(events: SavedEvent[], mode: TravelMode): Promise<Clash[]> {
   const timed = events.filter((event) => event.end);
-  const { clashes } = await (await call("POST", "/api/clashes", timed)).json();
+  const { clashes } = await (await call("POST", `/api/clashes?mode=${mode}`, timed)).json();
   return clashes;
 }
 
