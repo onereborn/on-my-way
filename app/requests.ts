@@ -64,6 +64,8 @@ export type FriendsEvent = {
   shared: boolean;
 };
 
+export type FreeTime = { start: string; end: string };
+
 export async function listEvents(): Promise<SavedEvent[]> {
   return (await call("GET", "/api/events")).json();
 }
@@ -149,6 +151,18 @@ export async function removeFriend(username: string) {
 
 export async function listFriendsEvents(username: string): Promise<FriendsEvent[]> {
   return (await call("GET", `/api/people/${encodeURIComponent(username)}/events`)).json();
+}
+
+// When you and these friends are all free. It never says who is busy, or with what.
+export async function findFreeTimes(search: {
+  usernames: string[];
+  minutes: number; // how long you need
+  start: string; // look between these two, like "2027-01-08T09:00"
+  end: string;
+  dayStart: string; // and only at this time of day, like "09:00"
+  dayEnd: string;
+}): Promise<FreeTime[]> {
+  return (await (await call("POST", "/api/free", search)).json()).free;
 }
 
 // The one group that every event shared with "selected" uses.

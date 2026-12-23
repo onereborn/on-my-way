@@ -185,7 +185,7 @@ export default function Planner() {
       {form && (
         <EventDialog
           event={form === "new" ? undefined : form}
-          day={picked ?? (now && toDay(now))}
+          draft={{ day: picked ?? (now && toDay(now)) }}
           onClose={closeWindow}
         />
       )}

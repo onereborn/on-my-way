@@ -2,24 +2,31 @@
 
 import { useRef } from "react";
 import Dialog from "./Dialog";
-import EventForm from "./EventForm";
+import EventForm, { type Draft } from "./EventForm";
 import type { SavedEvent } from "./requests";
 
 // Pops up over the page to add an event, or to edit the one it is given.
 export default function EventDialog({
   event,
-  day,
+  draft,
+  onSaved,
   onClose,
 }: {
   event?: SavedEvent;
-  day?: string;
-  onClose: () => void;
+  draft?: Draft; // what a new event starts with
+  onSaved?: (event: SavedEvent) => void;
+  onClose: () => void; // saved or not
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   return (
     <Dialog ref={dialog} title={event ? "Edit event" : "Add event"} onClose={onClose}>
-      <EventForm event={event} day={day} onClose={() => dialog.current?.close()} />
+      <EventForm
+        event={event}
+        draft={draft}
+        onSaved={onSaved}
+        onClose={() => dialog.current?.close()}
+      />
     </Dialog>
   );
 }

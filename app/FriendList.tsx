@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import AcceptDecline from "./AcceptDecline";
 import { useAccount } from "./account";
@@ -161,6 +162,16 @@ export default function FriendList({ onLeave }: { onLeave: () => void }) {
             </PersonRow>
           ))}
         </Group>
+      )}
+
+      {friends.length > 0 && (
+        <Link
+          href="/free"
+          onClick={onLeave}
+          className="flex h-11 items-center justify-center border border-edge"
+        >
+          When are we all free?
+        </Link>
       )}
 
       {friends.length > 0 && (
