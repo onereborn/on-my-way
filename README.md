@@ -2,9 +2,9 @@
 
 **The calendar that gets you there on time.**
 
-A normal calendar tells you when something starts. OnMyWay tells you when to leave.
+A normal calendar tells you when something starts. OnMyWay tells you when to leave and how to get there.
 
-We're making it for Cosmo Hackathon 2026, where the theme is helping students and communities. Students spend the day moving between classes, work, clubs and friends, and it's easy to forget how long it takes to get from one to the next.
+We're making it for Cosmo Hacks 2026 Hackathon, where the theme is Tech for Student & Community Life. Students spend the day moving between classes, work, clubs and friends, and it's easy to forget how long it takes to get from one to the next. Now some people can be super late super often and struggle with managing their time. OnMyWay is our solution to this problem and a fix for many people.
 
 ## What it does
 
