@@ -1,6 +1,6 @@
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 from uuid import uuid4
 
@@ -40,8 +40,23 @@ class NewEvent(BaseModel):
         return self
 
 
+class AddEvent(NewEvent):
+    repeatUntil: date | None = None  # Repeats every week, up to this day.
+
+    @model_validator(mode="after")
+    def check_repeat(self):
+        if self.repeatUntil is not None:
+            days = (self.repeatUntil - self.start.date()).days
+            if days < 0:
+                raise ValueError("The last repeat can't be before the event starts")
+            if days > 366:
+                raise ValueError("Events can only repeat for up to a year")
+        return self
+
+
 class CalendarEvent(NewEvent):
     id: str
+    seriesId: str | None = None  # The same for every repeat of an event.
 
 
 class TimedEvent(CalendarEvent):
@@ -63,15 +78,16 @@ def create_table():
                 travelMinutes INTEGER NOT NULL,
                 readyMinutes INTEGER NOT NULL,
                 lat REAL,
-                lng REAL
+                lng REAL,
+                seriesId TEXT
             )
             """
         )
-        # Databases made before the map don't have these columns yet.
+        # Older databases don't have these columns yet.
         columns = [row["name"] for row in db.execute("PRAGMA table_info(events)")]
-        for column in ("lat", "lng"):
+        for column, kind in (("lat", "REAL"), ("lng", "REAL"), ("seriesId", "TEXT")):
             if column not in columns:
-                db.execute(f"ALTER TABLE events ADD COLUMN {column} REAL")
+                db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
 
 
 def to_event(row: sqlite3.Row) -> dict:
@@ -94,6 +110,7 @@ def leave_by(start: NaiveDatetime, travel_minutes: int) -> NaiveDatetime:
 
 def find_clashes(events: list[TimedEvent]) -> list[dict]:
     clashes = []
+    seen = set()
     ordered = sorted(events, key=lambda event: event.start)
     if not ordered:
         return clashes
@@ -119,7 +136,10 @@ def find_clashes(events: list[TimedEvent]) -> list[dict]:
         else:
             message = None
 
-        if message:
+        # Two repeating events clash every week, so only say it once.
+        clash = (previous.seriesId or previous.id, event.seriesId or event.id, message)
+        if message and clash not in seen:
+            seen.add(clash)
             clashes.append(
                 {
                     "firstId": previous.id,
@@ -161,28 +181,42 @@ def list_events():
 
 
 @app.post("/api/events", status_code=201)
-def add_event(event: NewEvent):
-    event_id = str(uuid4())
-    with closing(connect()) as db, db:
-        db.execute(
-            """
-            INSERT INTO events
-                (id, title, place, start, "end", travelMinutes, readyMinutes, lat, lng)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+def add_event(event: AddEvent):
+    repeats = 0
+    if event.repeatUntil is not None:
+        repeats = (event.repeatUntil - event.start.date()).days // 7
+    first_id = str(uuid4())
+    series_id = str(uuid4()) if repeats else None
+
+    # One row for each week, so every repeat can be edited or deleted by itself.
+    rows = []
+    for week in range(repeats + 1):
+        later = timedelta(weeks=week)
+        rows.append(
             (
-                event_id,
+                first_id if week == 0 else str(uuid4()),
                 event.title,
                 event.place,
-                to_text(event.start),
-                to_text(event.end) if event.end else None,
+                to_text(event.start + later),
+                to_text(event.end + later) if event.end else None,
                 event.travelMinutes,
                 event.readyMinutes,
                 event.lat,
                 event.lng,
-            ),
+                series_id,
+            )
         )
-        row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+
+    with closing(connect()) as db, db:
+        db.executemany(
+            """
+            INSERT INTO events
+                (id, title, place, start, "end", travelMinutes, readyMinutes, lat, lng, seriesId)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+        row = db.execute("SELECT * FROM events WHERE id = ?", (first_id,)).fetchone()
     return to_event(row)
 
 
@@ -192,6 +226,14 @@ def delete_event(event_id: str):
         deleted = db.execute("DELETE FROM events WHERE id = ?", (event_id,)).rowcount
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Event not found")
+
+
+@app.delete("/api/series/{series_id}", status_code=204)
+def delete_series(series_id: str):
+    with closing(connect()) as db, db:
+        deleted = db.execute("DELETE FROM events WHERE seriesId = ?", (series_id,)).rowcount
+    if deleted == 0:
+        raise HTTPException(status_code=404, detail="Repeating event not found")
 
 
 @app.get("/api/events/{event_id}/trip")
