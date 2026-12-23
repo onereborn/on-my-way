@@ -6,22 +6,25 @@
 
 We're students, and most days we're moving between classes, work, clubs and friends. It's easy to forget how long it takes to get from one to the next, and some people are late all the time because of it. OnMyWay is our way of helping them.
 
+**Try it at [onmyway.deployxa.online](https://onmyway.deployxa.online).**
+
 We're making it for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), where the theme is Tech for Student & Community Life.
 
 ## What it does
 
-Add an event and search for the place. OnMyWay finds the route from where you usually start and counts down to when you need to leave. The map shows the way there, and you can switch between walking, biking and driving.
+Add an event and search for the place. OnMyWay finds the route from where you usually start and counts down to when you need to leave. The map shows the way there, and you can switch between walking, biking and driving. Driving times allow for usual traffic and parking.
 
 It also:
 
 - warns you if there isn't enough time to get from one event to the next
 - reminds you in the app when it's nearly time to go
 - keeps your calendar private to your account
-- lets you change the colours, the clock, and km or miles
+- lets you add friends by username and pick an emoji as your picture
+- lets you change the colours, the clock, and km or miles, and keeps them the same on all your devices
 
 ## What's next
 
-Friends, emoji profile pictures and weekly events work in the back end but aren't on the website yet. After those, we want you to be able to choose which friends see each event, send invites, and find a time when everyone is free. Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full list.
+Weekly events work in the back end but aren't on the website yet. After that, we want you to be able to choose which friends see each event, send invites, and find a time when everyone is free. Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full list.
 
 ## How it's built
 
