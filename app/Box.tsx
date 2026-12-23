@@ -1,15 +1,13 @@
 export default function Box({
   title,
-  className,
   children,
 }: {
   title: string;
-  className: string;
   children?: React.ReactNode;
 }) {
   return (
-    <section className={`overflow-auto p-4 ${className}`}>
-      <h2 className="text-2xl/6">{title}</h2>
+    <section className="border-b border-line px-4 py-6 md:pr-8 md:pl-10">
+      <h2 className="text-xl">{title}</h2>
       {children}
     </section>
   );
