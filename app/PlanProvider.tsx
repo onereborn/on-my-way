@@ -1,11 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { useStartPlace } from "./account";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { setAccount, useAccount, useStartPlace } from "./account";
 import {
   errorMessage,
   getClashes,
   getLeaveBy,
+  getMe,
   listEvents,
   type Clash,
   type Place,
@@ -46,24 +47,41 @@ function useLoadedPlan() {
   const mode = chosenMode ?? settings.travel;
   const way = useTrip(plan?.next, from, mode);
 
-  const refresh = useCallback(
-    () =>
-      loadPlan().then(
-        (loaded) => {
-          setPlan(loaded);
-          setError(undefined);
-        },
-        (reason) => setError(errorMessage(reason)),
-      ),
-    [],
-  );
+  // Someone logged in or out, so clear everything the last person had on screen.
+  const person = useAccount()?.id;
+  const [shownTo, setShownTo] = useState(person);
+  if (person !== shownTo) {
+    setShownTo(person);
+    setPlan(undefined);
+    setError(undefined);
+    setFrom(undefined);
+    setMode(undefined);
+  }
 
-  // Load now, then every minute so "next event" stays right.
+  const latest = useRef(0); // so a slow answer for the last person is ignored
+  const refresh = useCallback(() => {
+    const mine = ++latest.current;
+    return loadPlan().then(
+      (loaded) => {
+        if (mine !== latest.current) return;
+        setPlan(loaded);
+        setError(undefined);
+      },
+      (reason) => {
+        if (mine !== latest.current) return;
+        setError(errorMessage(reason));
+        // They might have logged out in another tab, so check who is logged in.
+        getMe().then(setAccount, () => {});
+      },
+    );
+  }, []);
+
+  // Load now and when someone logs in or out, then every minute so "next event" stays right.
   useEffect(() => {
     refresh();
     const timer = setInterval(refresh, 60_000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, person]);
 
   return {
     plan,
