@@ -7,6 +7,14 @@ export type SavedEvent = CalendarEvent & {
   lng?: number;
 };
 export type NewEvent = Omit<SavedEvent, "id">;
+export type Place = { name: string; lat: number; lng: number };
+export type TravelMode = "walk" | "bike" | "drive";
+export type Trip = {
+  leaveBy: string;
+  minutes: number;
+  km: number;
+  line: [number, number][]; // the way there, as [lat, lng] points
+};
 export type Clash = { firstId: string; secondId: string; message: string };
 
 export async function listEvents(): Promise<SavedEvent[]> {
@@ -28,6 +36,20 @@ export async function deleteEvent(id: string) {
 export async function getLeaveBy(event: SavedEvent): Promise<string> {
   const { leaveBy } = await (await call("POST", "/api/leave-by", event)).json();
   return leaveBy;
+}
+
+export async function findPlaces(text: string): Promise<Place[]> {
+  return (await call("GET", `/api/places?q=${encodeURIComponent(text)}`)).json();
+}
+
+// Works for events with a spot on the map. The leave-by uses the real travel time.
+export async function getTrip(id: string, from: Place, mode: TravelMode): Promise<Trip> {
+  const query = new URLSearchParams({
+    fromLat: String(from.lat),
+    fromLng: String(from.lng),
+    mode,
+  });
+  return (await call("GET", `/api/events/${encodeURIComponent(id)}/trip?${query}`)).json();
 }
 
 // Python can only compare events that have an end time.

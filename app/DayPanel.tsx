@@ -8,11 +8,15 @@ import { getLeaveBy, type SavedEvent } from "./requests";
 export default function DayPanel({
   day,
   events,
+  nextId,
+  nextLeaveBy,
   onEdit,
   onDelete,
 }: {
   day: string; // like "2027-01-08"
   events?: SavedEvent[]; // missing until they have loaded
+  nextId?: string;
+  nextLeaveBy?: string; // from the map, so the next event matches the blue panel
   onEdit: (event: SavedEvent) => void;
   onDelete: (event: SavedEvent) => void;
 }) {
@@ -29,6 +33,7 @@ export default function DayPanel({
             <DayEvent
               key={event.id}
               event={event}
+              mapLeaveBy={event.id === nextId ? nextLeaveBy : undefined}
               onEdit={() => onEdit(event)}
               onDelete={() => onDelete(event)}
             />
@@ -41,14 +46,17 @@ export default function DayPanel({
 
 function DayEvent({
   event,
+  mapLeaveBy,
   onEdit,
   onDelete,
 }: {
   event: SavedEvent;
+  mapLeaveBy?: string;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const [leaveBy, setLeaveBy] = useState<string>();
+  const [typedLeaveBy, setLeaveBy] = useState<string>();
+  const leaveBy = mapLeaveBy ?? typedLeaveBy;
 
   useEffect(() => {
     let current = true;
