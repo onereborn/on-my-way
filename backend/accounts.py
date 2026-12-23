@@ -7,9 +7,10 @@ from contextlib import closing
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, StringConstraints
 
+from codes import check_code, send_code, send_code_later
 from database import connect
 
 router = APIRouter()
@@ -25,20 +26,38 @@ Email = Annotated[
         strip_whitespace=True,
         to_lower=True,
         max_length=254,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+        pattern=r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$",
     ),
 ]
+
+
+NewPassword = Annotated[str, Field(min_length=8, max_length=128)]
+Code = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
 
 
 class NewAccount(BaseModel):
     email: Email
     username: str = Field(pattern=r"^[A-Za-z0-9_]{3,20}$")
-    password: str = Field(min_length=8, max_length=128)
+    password: NewPassword
 
 
 class Login(BaseModel):
     email: Email
     password: str = Field(max_length=128)
+
+
+class VerifyEmail(BaseModel):
+    code: Code
+
+
+class ForgotPassword(BaseModel):
+    email: Email
+
+
+class ResetPassword(BaseModel):
+    email: Email
+    code: Code
+    password: NewPassword
 
 
 # ---------- Database ----------
@@ -52,10 +71,15 @@ def create_tables():
                 email TEXT NOT NULL UNIQUE,
                 username TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 salt BLOB NOT NULL,
-                passwordHash BLOB NOT NULL
+                passwordHash BLOB NOT NULL,
+                verified INTEGER NOT NULL DEFAULT 0
             )
             """
         )
+        # Accounts made before email checking don't have this column yet.
+        columns = [row["name"] for row in db.execute("PRAGMA table_info(users)")]
+        if "verified" not in columns:
+            db.execute("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0")
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS sessions (
@@ -65,6 +89,16 @@ def create_tables():
             )
             """
         )
+
+
+def to_user(row: sqlite3.Row) -> dict:
+    # Only what the website needs, so never the password or salt.
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "email": row["email"],
+        "verified": bool(row["verified"]),
+    }
 
 
 create_tables()
@@ -100,7 +134,7 @@ def current_user(session: SessionCookie = None) -> dict:
     with closing(connect()) as db:
         row = db.execute(
             """
-            SELECT users.id, users.username, users.email
+            SELECT users.*
             FROM sessions JOIN users ON users.id = sessions.userId
             WHERE sessions.tokenHash = ? AND sessions.expires > ?
             """,
@@ -108,7 +142,7 @@ def current_user(session: SessionCookie = None) -> dict:
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=401, detail="Log in first")
-    return dict(row)
+    return to_user(row)
 
 
 # Add "user: CurrentUser" to an address to make it need a login.
@@ -118,7 +152,7 @@ CurrentUser = Annotated[dict, Depends(current_user)]
 # ---------- Addresses the website can call ----------
 
 @router.post("/api/accounts", status_code=201)
-def sign_up(account: NewAccount, response: Response):
+def sign_up(account: NewAccount, response: Response, background: BackgroundTasks):
     user_id = str(uuid4())
     salt = secrets.token_bytes(16)
     password_hash = hash_password(account.password, salt)
@@ -136,7 +170,14 @@ def sign_up(account: NewAccount, response: Response):
         if "users.username" in str(error):
             raise HTTPException(status_code=409, detail="That username is taken")
         raise HTTPException(status_code=409, detail="That email already has an account")
-    return {"id": user_id, "username": account.username, "email": account.email}
+    user = {
+        "id": user_id,
+        "username": account.username,
+        "email": account.email,
+        "verified": False,
+    }
+    background.add_task(send_code_later, user, "verify")
+    return user
 
 
 @router.post("/api/login")
@@ -148,7 +189,7 @@ def log_in(login: Login, response: Response):
         if user is None or not hmac.compare_digest(password_hash, user["passwordHash"]):
             raise HTTPException(status_code=401, detail="Wrong email or password")
         start_session(db, response, user["id"])
-    return {"id": user["id"], "username": user["username"], "email": user["email"]}
+    return to_user(user)
 
 
 @router.post("/api/logout", status_code=204)
@@ -161,3 +202,52 @@ def log_out(response: Response, session: SessionCookie = None):
 @router.get("/api/me")
 def get_me(user: CurrentUser):
     return user
+
+@router.post("/api/verify")
+def verify_email(request: VerifyEmail, user: CurrentUser):
+    if not check_code(user["id"], "verify", request.code):
+        raise HTTPException(status_code=400, detail="That code is wrong or has run out")
+    with closing(connect()) as db, db:
+        db.execute("UPDATE users SET verified = 1 WHERE id = ?", (user["id"],))
+    return {**user, "verified": True}
+
+
+@router.post("/api/verify/send", status_code=204)
+def send_verify_code(user: CurrentUser):
+    if user["verified"]:
+        raise HTTPException(status_code=409, detail="Your email is already verified")
+    send_code(user, "verify")
+
+
+def send_reset_code(email: str):
+    with closing(connect()) as db:
+        row = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if row is not None:
+        send_code_later(to_user(row), "reset")
+
+
+@router.post("/api/password/forgot", status_code=204)
+def forgot_password(request: ForgotPassword, background: BackgroundTasks):
+    # Always gives the same answer, so nobody can use it to find out who has an account.
+    background.add_task(send_reset_code, request.email)
+
+
+@router.post("/api/password/reset")
+def reset_password(request: ResetPassword, response: Response):
+    with closing(connect()) as db:
+        user = db.execute("SELECT * FROM users WHERE email = ?", (request.email,)).fetchone()
+    if not check_code(user["id"] if user else "nobody", "reset", request.code):
+        raise HTTPException(status_code=400, detail="That code is wrong or has run out")
+
+    salt = secrets.token_bytes(16)
+    password_hash = hash_password(request.password, salt)
+    with closing(connect()) as db, db:
+        # Getting the code proves the email is theirs, so it counts as verified too.
+        db.execute(
+            "UPDATE users SET salt = ?, passwordHash = ?, verified = 1 WHERE id = ?",
+            (salt, password_hash, user["id"]),
+        )
+        # Log out everywhere, in case someone else knew the old password.
+        db.execute("DELETE FROM sessions WHERE userId = ?", (user["id"],))
+        start_session(db, response, user["id"])
+    return {**to_user(user), "verified": True}
