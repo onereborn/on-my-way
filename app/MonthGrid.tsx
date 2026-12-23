@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { formatDate, toDay } from "./format";
 import type { SavedEvent } from "./requests";
+import { useSettings } from "./settings";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -25,6 +26,7 @@ export default function MonthGrid({
   const year = first.getFullYear();
   const month = first.getMonth();
   const dayCount = new Date(year, month + 1, 0).getDate();
+  const weekStart = useSettings().weekStart === "monday" ? 1 : 0;
 
   return (
     <>
@@ -45,7 +47,7 @@ export default function MonthGrid({
       </div>
 
       <div aria-hidden="true" className="mt-3.5 grid grid-cols-7 text-sm text-quiet">
-        {weekdays.map((weekday) => (
+        {[...weekdays.slice(weekStart), ...weekdays.slice(0, weekStart)].map((weekday) => (
           <p key={weekday} className="text-center md:px-2 md:text-left">
             {weekday}
           </p>
@@ -61,7 +63,11 @@ export default function MonthGrid({
           return (
             <li
               key={day}
-              style={index === 0 ? { gridColumnStart: first.getDay() + 1 } : undefined}
+              style={
+                index === 0
+                  ? { gridColumnStart: ((first.getDay() - weekStart + 7) % 7) + 1 }
+                  : undefined
+              }
             >
               <button
                 aria-label={[formatDate(date), ...titles].join(", ")}

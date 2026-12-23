@@ -2,18 +2,14 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { formatLength } from "./format";
+import Choices from "./Choices";
+import { formatDistance, formatLength } from "./format";
 import PlaceSearch from "./PlaceSearch";
 import type { Place, SavedEvent, TravelMode } from "./requests";
+import { travelModes, useSettings } from "./settings";
 import type { useTrip } from "./useTrip";
 
 const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
-
-const modes: { mode: TravelMode; label: string }[] = [
-  { mode: "walk", label: "Walk" },
-  { mode: "bike", label: "Bike" },
-  { mode: "drive", label: "Drive" },
-];
 
 // The way to the next event, with a bar above it for where from and how.
 export default function TripMap({
@@ -31,11 +27,12 @@ export default function TripMap({
   from?: Place;
   mode: TravelMode;
   way: ReturnType<typeof useTrip>;
-  onFrom: (place?: Place) => void;
+  onFrom: (place: Place | null) => void;
   onMode: (mode: TravelMode) => void;
   onEdit: (event: SavedEvent) => void;
 }) {
-  const [text, setText] = useState("");
+  const { distance, theme } = useSettings();
+  const [typed, setTyped] = useState<string>(); // a starting place not picked yet
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string>();
 
@@ -50,7 +47,7 @@ export default function TripMap({
   );
 
   function start(place: Place) {
-    setText(place.name);
+    setTyped(undefined);
     setLocationError(undefined);
     onFrom(place);
   }
@@ -84,11 +81,11 @@ export default function TripMap({
             <div className="min-w-0 flex-1">
               <PlaceSearch
                 id="from"
-                text={text}
+                text={typed ?? from?.name ?? ""}
                 placeholder="Starting place"
-                onType={(typed) => {
-                  setText(typed);
-                  onFrom(undefined);
+                onType={(text) => {
+                  setTyped(text);
+                  onFrom(null);
                 }}
                 onPick={start}
               />
@@ -105,21 +102,13 @@ export default function TripMap({
         {locationError && <p role="alert">{locationError}</p>}
 
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div role="group" aria-label="How you're travelling" className="flex max-md:w-full">
-            {modes.map((option) => (
-              <button
-                key={option.mode}
-                type="button"
-                aria-pressed={option.mode === mode}
-                onClick={() => onMode(option.mode)}
-                className={`-ml-px h-11 border border-[#767676] px-4 first:ml-0 max-md:flex-1 ${
-                  option.mode === mode ? "bg-ink text-white" : ""
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <Choices
+            label="How you're travelling"
+            options={travelModes}
+            value={mode}
+            onChange={onMode}
+            className="max-md:w-full max-md:*:flex-1"
+          />
           <div role="status">
             {empty && "Your next event will show up here."}
             {next && !end && (
@@ -134,7 +123,7 @@ export default function TripMap({
             {way.finding && "Finding the way..."}
             {!way.finding && way.trip && (
               <span className="text-xl">
-                {formatLength(way.trip.minutes)}, {way.trip.km} km
+                {formatLength(way.trip.minutes)}, {formatDistance(way.trip.km, distance)}
               </span>
             )}
             {way.error && (
@@ -151,7 +140,8 @@ export default function TripMap({
 
       <div className="relative min-h-80 flex-1 bg-[#e6e6e2]">
         <div className="absolute inset-0">
-          <LeafletMap start={from} end={end} line={way.trip?.line} />
+          {/* The key draws the map again in the new colour. */}
+          <LeafletMap key={theme} start={from} end={end} line={way.trip?.line} />
         </div>
       </div>
     </section>

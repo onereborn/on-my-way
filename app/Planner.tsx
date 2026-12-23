@@ -1,73 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import {
-  deleteEvent,
-  errorMessage,
-  getClashes,
-  getLeaveBy,
-  listEvents,
-  type Clash,
-  type Place,
-  type SavedEvent,
-  type TravelMode,
-} from "./requests";
+import { useState } from "react";
+import { deleteEvent, errorMessage, type SavedEvent } from "./requests";
 import Box from "./Box";
 import DayPanel from "./DayPanel";
 import EventDialog from "./EventDialog";
 import { toDay } from "./format";
 import MonthGrid from "./MonthGrid";
 import NextUp from "./NextUp";
+import { usePlan } from "./PlanProvider";
 import TripMap from "./TripMap";
 import { useNow } from "./useNow";
-import { useTrip } from "./useTrip";
-
-type Plan = {
-  events: SavedEvent[];
-  clashes: Clash[];
-  next?: SavedEvent;
-  leaveBy?: string;
-};
-
-async function loadPlan(): Promise<Plan> {
-  const events = await listEvents(); // already in time order
-  const now = new Date();
-  const next = events.find((event) => new Date(event.start) > now);
-  const [clashes, leaveBy] = await Promise.all([
-    getClashes(events),
-    next && getLeaveBy(next),
-  ]);
-  return { events, clashes, next, leaveBy };
-}
 
 export default function Planner() {
-  const [plan, setPlan] = useState<Plan>();
-  const [error, setError] = useState<string>();
+  const { plan, error, setError, refresh, from, setFrom, mode, setMode, way, leaveBy, travelMinutes } =
+    usePlan();
   const [picked, setPicked] = useState<string>(); // a day, like "2027-01-08"
   const [form, setForm] = useState<SavedEvent | "new">();
-  const [from, setFrom] = useState<Place>(); // where the trip on the map starts
-  const [mode, setMode] = useState<TravelMode>("walk");
-  const way = useTrip(plan?.next, from, mode);
   const now = useNow();
-
-  const refresh = useCallback(
-    () =>
-      loadPlan().then(
-        (loaded) => {
-          setPlan(loaded);
-          setError(undefined);
-        },
-        (reason) => setError(errorMessage(reason)),
-      ),
-    [],
-  );
-
-  // Load now, then every minute so "next event" stays right.
-  useEffect(() => {
-    refresh();
-    const timer = setInterval(refresh, 60_000);
-    return () => clearInterval(timer);
-  }, [refresh]);
 
   async function remove(event: SavedEvent) {
     if (!confirm(`Delete "${event.title}"?`)) return;
@@ -98,9 +48,8 @@ export default function Planner() {
           loading={!plan && !error}
           empty={plan !== undefined && !plan.next}
           next={plan?.next}
-          // The map's time when there is a way there, or else the typed-in time.
-          leaveBy={way.trip?.leaveBy ?? plan?.leaveBy}
-          travelMinutes={way.trip?.minutes ?? plan?.next?.travelMinutes ?? 0}
+          leaveBy={leaveBy}
+          travelMinutes={travelMinutes}
         />
         <TripMap
           next={plan?.next}

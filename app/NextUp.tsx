@@ -1,7 +1,8 @@
 "use client";
 
-import { formatDate, formatLength, formatTime, toDay } from "./format";
+import { formatDate, formatLength, toDay } from "./format";
 import type { SavedEvent } from "./requests";
+import { useFormatTime } from "./settings";
 import { useNow } from "./useNow";
 
 const MINUTE = 60_000;
@@ -21,6 +22,7 @@ export default function NextUp({
   travelMinutes: number; // what that leave-by time was worked out from
 }) {
   const now = useNow();
+  const formatTime = useFormatTime();
 
   return (
     <section
@@ -76,6 +78,8 @@ function Timeline({
   leaveBy: string;
   travelMinutes: number;
 }) {
+  const formatTime = useFormatTime();
+
   return (
     <ol className="mt-auto flex pt-7 md:pt-10">
       {travelMinutes > 0 && (
