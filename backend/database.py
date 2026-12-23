@@ -3,11 +3,28 @@ from pathlib import Path
 
 from settings import get_setting
 
-# Next to this file on your PC. A hosting site replaces that folder with every
-# update, so DATA_FOLDER tells it to use one that is kept.
-FOLDER = Path(get_setting("DATA_FOLDER") or Path(__file__).parent)
-FOLDER.mkdir(parents=True, exist_ok=True)
-DATABASE = FOLDER / "onmyway.db"
+
+def find_database() -> Path:
+    # DATA_FOLDER is our own setting, so it wins if someone has filled it in.
+    folder = get_setting("DATA_FOLDER")
+    if folder:
+        return Path(folder) / "onmyway.db"
+
+    # A hosting site replaces this folder with every update. It sets DATABASE_URL to
+    # a file it keeps, like file:/data/app.db or sqlite:///data/app.db.
+    kind, _, address = get_setting("DATABASE_URL").partition(":")
+    place = address.partition("?")[0]
+    if kind in ("file", "sqlite") and place.strip("/"):
+        if place.startswith("/"):
+            place = "/" + place.lstrip("/")
+        return Path(place)
+
+    # On your PC, it's next to this file.
+    return Path(__file__).parent / "onmyway.db"
+
+
+DATABASE = find_database()
+DATABASE.parent.mkdir(parents=True, exist_ok=True)
 
 
 def connect() -> sqlite3.Connection:
