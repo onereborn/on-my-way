@@ -175,7 +175,7 @@ export async function declineInvite(eventId: string) {
   await call("POST", `/api/invites/${encodeURIComponent(eventId)}/decline`);
 }
 
-// Only for events you made. Python doesn't show the list to the people invited yet.
+// Works for events you made and ones you were invited to.
 export async function listGuests(eventId: string): Promise<Guest[]> {
   return (await call("GET", `/api/events/${encodeURIComponent(eventId)}/invites`)).json();
 }

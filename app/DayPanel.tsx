@@ -3,15 +3,10 @@
 import { useEffect, useState } from "react";
 import { eventBefore } from "./dayOrder";
 import { formatDate, formatLength } from "./format";
-import {
-  getLeaveBy,
-  type Answer,
-  type Place,
-  type SavedEvent,
-  type TravelMode,
-} from "./requests";
+import GuestNames from "./GuestNames";
+import { getLeaveBy, type Place, type SavedEvent, type TravelMode } from "./requests";
 import { useFormatTime, ways } from "./settings";
-import { answerNames, useGuests } from "./useGuests";
+import { useGuests } from "./useGuests";
 import { usePlaceOf, useTrip } from "./useTrip";
 
 // The events on the day picked in the calendar.
@@ -147,18 +142,7 @@ function DayEvent({
             </p>
           )}
           {event.host && <p className="text-quiet">{event.host} invited you</p>}
-          {(["accepted", "waiting", "declined"] satisfies Answer[]).map((answer) => {
-            const names = guests
-              .filter((guest) => guest.answer === answer)
-              .map((guest) => guest.username);
-            return (
-              names.length > 0 && (
-                <p key={answer} className="text-quiet">
-                  {answerNames[answer]}: {names.join(", ")}
-                </p>
-              )
-            );
-          })}
+          <GuestNames guests={guests} />
         </div>
         <div className="shrink-0 text-right">
           <p className="text-xl">{formatTime(event.start)}</p>
