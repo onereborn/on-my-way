@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_validator
 
-from accounts import CurrentUser
+from accounts import CurrentUser, MaybeUser
 from accounts import router as accounts_router
 from backup import router as backup_router
 from database import connect
@@ -18,9 +18,10 @@ from invites import router as invites_router
 from invites import tidy_invites
 from my_account import router as my_account_router
 from places import router as places_router
-from routes import get_route
-from routes import router as routes_router
+from routes import TravelMode
 from timetable import router as timetable_router
+from ways import get_my_route
+from ways import router as ways_router
 
 app = FastAPI(title="OnMyWay")
 app.include_router(accounts_router)
@@ -30,10 +31,9 @@ app.include_router(friends_router)
 app.include_router(invites_router)
 app.include_router(my_account_router)
 app.include_router(places_router)
-app.include_router(routes_router)
 app.include_router(timetable_router)
+app.include_router(ways_router)
 
-TravelMode = Literal["walk", "bike", "drive"]
 SharedWith = Literal["nobody", "friends", "selected"]
 EventType = Literal["class", "study", "work", "social", "other"]
 
@@ -251,7 +251,9 @@ def leave_by(start: NaiveDatetime, travel_minutes: int) -> NaiveDatetime:
     return start - timedelta(minutes=travel_minutes)
 
 
-def find_clashes(events: list[TimedEvent], mode: TravelMode) -> list[dict]:
+def find_clashes(
+    events: list[TimedEvent], mode: TravelMode, user: dict | None = None
+) -> list[dict]:
     clashes = []
     seen = set()
     routes_work = True
@@ -267,9 +269,8 @@ def find_clashes(events: list[TimedEvent], mode: TravelMode) -> list[dict]:
         on_map = previous.lat is not None and event.lat is not None
         if routes_work and gap < 180 and on_map:
             try:
-                route = get_route(
-                    previous.lat, previous.lng, event.lat, event.lng, mode, event.start
-                )
+                start, end = (previous.lat, previous.lng), (event.lat, event.lng)
+                route = get_my_route(user, start, end, mode, event.start)
                 travel = route["minutes"]
             except HTTPException as error:
                 # No route, so keep the typed-in minutes. If directions are down, don't wait
@@ -319,8 +320,8 @@ def get_leave_by(event: CalendarEvent):
 
 
 @app.post("/api/clashes")
-def get_clashes(events: list[TimedEvent], mode: TravelMode = "walk"):
-    return {"clashes": find_clashes(events, mode)}
+def get_clashes(events: list[TimedEvent], user: MaybeUser, mode: TravelMode = "walk"):
+    return {"clashes": find_clashes(events, mode, user)}
 
 
 @app.get("/api/events")
@@ -444,7 +445,8 @@ def get_trip(
         raise HTTPException(status_code=400, detail="This event has no spot on the map")
 
     start = datetime.fromisoformat(row["start"])
-    route = get_route(fromLat, fromLng, row["lat"], row["lng"], mode, start)
+    here, there = (fromLat, fromLng), (row["lat"], row["lng"])
+    route = get_my_route(user, here, there, mode, start)
     leave_time = leave_by(start, route["minutes"])
     return {"leaveBy": to_text(leave_time), **route}
 

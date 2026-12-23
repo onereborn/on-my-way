@@ -266,6 +266,17 @@ def current_user(session: SessionCookie = None) -> dict:
 CurrentUser = Annotated[dict, Depends(current_user)]
 
 
+def maybe_user(session: SessionCookie = None) -> dict | None:
+    try:
+        return current_user(session)
+    except HTTPException:
+        return None
+
+
+# For addresses that work without a login, but know more about you with one.
+MaybeUser = Annotated[dict | None, Depends(maybe_user)]
+
+
 # ---------- Addresses the website can call ----------
 
 @router.post("/api/accounts", status_code=201)
