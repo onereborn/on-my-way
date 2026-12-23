@@ -17,6 +17,8 @@ from settings import is_online
 router = APIRouter()
 
 THIRTY_DAYS = 60 * 60 * 24 * 30
+LOGIN_TRIES = 10
+LOGIN_WAIT = 60 * 15  # 15 minutes
 
 
 # ---------- What you send to sign up or log in ----------
@@ -105,6 +107,15 @@ def create_tables():
             )
             """
         )
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS loginTries (
+                email TEXT PRIMARY KEY,
+                tries INTEGER NOT NULL,
+                lastTry INTEGER NOT NULL
+            )
+            """
+        )
 
 
 def to_user(row: sqlite3.Row) -> dict:
@@ -134,6 +145,33 @@ def hash_password(password: str, salt: bytes) -> bytes:
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def use_login_try(email: str):
+    now = int(time.time())
+    with closing(connect()) as db, db:
+        # Forget old tries, so the count starts again after the wait.
+        db.execute("DELETE FROM loginTries WHERE lastTry <= ?", (now - LOGIN_WAIT,))
+        # Count it before checking the password, so lots of guesses at once don't get extra
+        # tries. Emails with no account count too, so this doesn't give away who has one.
+        allowed = db.execute(
+            """
+            INSERT INTO loginTries (email, tries, lastTry) VALUES (?, 1, ?)
+            ON CONFLICT (email) DO UPDATE
+            SET tries = loginTries.tries + 1, lastTry = excluded.lastTry
+            WHERE loginTries.tries < ?
+            """,
+            (email, now, LOGIN_TRIES),
+        ).rowcount
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many wrong guesses. Wait 15 minutes, or reset your password",
+        )
+
+
+def forget_login_tries(db: sqlite3.Connection, email: str):
+    db.execute("DELETE FROM loginTries WHERE email = ?", (email,))
 
 
 def cookie_rules() -> dict:
@@ -208,12 +246,14 @@ def sign_up(account: NewAccount, response: Response, background: BackgroundTasks
 
 @router.post("/api/login")
 def log_in(login: Login, response: Response):
+    use_login_try(login.email)
     with closing(connect()) as db, db:
         user = db.execute("SELECT * FROM users WHERE email = ?", (login.email,)).fetchone()
         # Do the same work when there's no account, so the timing gives nothing away.
         password_hash = hash_password(login.password, user["salt"] if user else b"no account")
         if user is None or not hmac.compare_digest(password_hash, user["passwordHash"]):
             raise HTTPException(status_code=401, detail="Wrong email or password")
+        forget_login_tries(db, login.email)
         start_session(db, response, user["id"])
     return to_user(user)
 
@@ -292,6 +332,7 @@ def reset_password(request: ResetPassword, response: Response):
             "UPDATE users SET salt = ?, passwordHash = ?, verified = 1 WHERE id = ?",
             (salt, password_hash, user["id"]),
         )
+        forget_login_tries(db, request.email)
         # Log out everywhere, in case someone else knew the old password.
         db.execute("DELETE FROM sessions WHERE userId = ?", (user["id"],))
         start_session(db, response, user["id"])
