@@ -31,7 +31,7 @@ export default function NextUp({
     >
       <div className="flex flex-wrap justify-between gap-x-6 text-lg">
         {next && now && (
-          <p>
+          <p className="wrap-anywhere">
             {next.title} at {next.place}, {dayName(next.start, now)}
           </p>
         )}
@@ -136,7 +136,7 @@ function Step({
         {!last && <span className="h-0.75 flex-1 bg-white" />}
       </div>
       <p className="text-xl">{time}</p>
-      <p className={last ? "" : "pr-4"}>{label}</p>
+      <p className={last ? "wrap-anywhere" : "pr-4"}>{label}</p>
     </li>
   );
 }

@@ -47,3 +47,6 @@ export function createSaved<T extends object>(key: string, fallback: T) {
 
   return { read, save, useSaved };
 }
+
+// The alerts the bell has already shown (see useAlerts.ts).
+export const seenAlerts = createSaved<{ keys: string[] }>("omw-seen-alerts", { keys: [] });

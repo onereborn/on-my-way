@@ -35,7 +35,7 @@ export default function TravelTime({ to, arriveBy }: { to?: Place; arriveBy?: st
   const found = from && to && minutes !== undefined;
 
   return (
-    <p role="status" className={found ? "text-accent" : "text-sm text-quiet"}>
+    <p role="status" className={`wrap-anywhere ${found ? "text-accent" : "text-sm text-quiet"}`}>
       {!to && "Search and pick a match to get your travel time."}
       {to && !from && "Add a starting place on the map to get your travel time."}
       {to && from && !found && (error ?? "Working out your travel time...")}

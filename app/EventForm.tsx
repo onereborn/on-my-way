@@ -87,7 +87,15 @@ export default function EventForm({
     >
       <label className="col-span-2">
         What
-        <input name="title" defaultValue={event?.title} required className={field} />
+        <input
+          name="title"
+          defaultValue={event?.title}
+          required
+          pattern=".*\S.*"
+          title="Give it a name"
+          maxLength={200}
+          className={field}
+        />
       </label>
       <div className="col-span-2">
         <label htmlFor="place">Where</label>
@@ -112,6 +120,8 @@ export default function EventForm({
         <input
           name="date"
           type="date"
+          min="2000-01-01"
+          max="2099-12-31"
           value={date}
           onChange={(change) => setDate(change.target.value)}
           required

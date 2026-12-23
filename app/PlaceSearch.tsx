@@ -73,6 +73,7 @@ export default function PlaceSearch({
           value={text}
           placeholder={placeholder}
           required={required}
+          pattern={required ? ".*\\S.*" : undefined} // not just spaces
           maxLength={200}
           autoComplete="off"
           onChange={(change) => {

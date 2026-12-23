@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { deleteEvent, errorMessage, type SavedEvent } from "./requests";
 import Box from "./Box";
 import DayPanel from "./DayPanel";
@@ -19,6 +19,10 @@ export default function Planner() {
   const [picked, setPicked] = useState<string>(); // a day, like "2027-01-08"
   const [form, setForm] = useState<SavedEvent | "new">();
   const now = useNow();
+
+  // Next.js keeps this page as it was when another one opens. Close the form, so the
+  // next person to log in doesn't see what was typed in it.
+  useLayoutEffect(() => () => setForm(undefined), []);
 
   async function remove(event: SavedEvent) {
     if (!confirm(`Delete "${event.title}"?`)) return;
@@ -72,7 +76,7 @@ export default function Planner() {
           {plan?.clashes.map((clash) => (
             <p
               key={`${clash.firstId} ${clash.secondId}`}
-              className="mb-4 border border-line p-2"
+              className="mb-4 border border-line p-2 wrap-anywhere"
             >
               Clash: {clash.message}
             </p>

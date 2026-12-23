@@ -27,18 +27,15 @@ type Plan = {
   leaveBy?: string;
 };
 
-async function loadPlan(mode: TravelMode): Promise<Plan> {
+async function loadPlan(): Promise<Omit<Plan, "clashes">> {
   const [events, people] = await Promise.all([
     listEvents(), // already in time order
     listPeople(),
   ]);
   const now = new Date();
   const next = events.find((event) => new Date(event.start) > now);
-  const [clashes, leaveBy] = await Promise.all([
-    getClashes(events, mode),
-    next && getLeaveBy(next),
-  ]);
-  return { events, clashes, people, next, leaveBy };
+  const leaveBy = next && (await getLeaveBy(next));
+  return { events, people, next, leaveBy };
 }
 
 function useLoadedPlan() {
@@ -58,10 +55,8 @@ function useLoadedPlan() {
   const account = useAccount();
   const person = account && account.id; // null when logged out, undefined until we know
   const [shownTo, setShownTo] = useState(person);
-  const [visit, setVisit] = useState(0); // goes up when someone leaves (see LoggedInOnly.tsx)
   if (person !== shownTo) {
     setShownTo(person);
-    if (shownTo) setVisit(visit + 1);
     setPlan(undefined);
     setError(undefined);
     setFrom(undefined);
@@ -84,10 +79,21 @@ function useLoadedPlan() {
         if (mine === latest.current) setAccount(user);
       }, failed);
     }
-    return loadPlan(mode).then((loaded) => {
+    return loadPlan().then((loaded) => {
       if (mine !== latest.current) return;
-      setPlan(loaded);
+      const ids = new Set(loaded.events.map((event) => event.id));
+      // Show the events now. Checking for clashes can take a lot longer, as it finds
+      // the way between them, so keep the last ones until then.
+      setPlan((last) => ({
+        ...loaded,
+        clashes: (last?.clashes ?? []).filter(
+          (clash) => ids.has(clash.firstId) && ids.has(clash.secondId),
+        ),
+      }));
       setError(undefined);
+      getClashes(loaded.events, mode).then((clashes) => {
+        if (mine === latest.current) setPlan({ ...loaded, clashes });
+      }, failed);
     }, failed);
   }, [person, mode]);
 
@@ -99,7 +105,6 @@ function useLoadedPlan() {
   }, [refresh]);
 
   return {
-    visit,
     plan,
     error,
     setError,
