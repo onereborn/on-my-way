@@ -22,10 +22,11 @@ export function useGuests(event?: Pick<SavedEvent, "id">) {
   return { guests: event ? value : [], error };
 }
 
-// The same, for changing who is invited. Leave out the event while it's still new.
-export function useInviting(event?: SavedEvent) {
+// The same, for changing who is invited. Leave out the event while it's still new. It can
+// start with some friends already ticked.
+export function useInviting(event?: SavedEvent, startWith?: string[]) {
   const { guests, error } = useGuests(event);
-  const [ticked, setTicked] = useState<string[]>(); // missing until something is changed
+  const [ticked, setTicked] = useState(startWith); // missing until something is changed
   const before = guests?.map((guest) => guest.username);
 
   // Safe to run again if it stops halfway.

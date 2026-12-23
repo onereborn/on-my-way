@@ -30,23 +30,33 @@ const sharing: { value: SharedWith; label: string }[] = [
   { value: "selected", label: "Selected friends" },
 ];
 
+// What a new event starts with.
+export type Draft = {
+  day?: string; // like "2027-01-08"
+  time?: string; // like "09:00"
+  minutes?: number;
+  invited?: string[]; // usernames
+};
+
 export default function EventForm({
   event,
-  day,
+  draft = {},
+  onSaved,
   onClose,
 }: {
   event?: SavedEvent; // the one being edited, if any
-  day?: string; // the date to start with for a new event, like "2027-01-08"
+  draft?: Draft;
+  onSaved?: (event: SavedEvent) => void;
   onClose: () => void;
 }) {
   const [saved, setSaved] = useState(event);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
-  const [date, setDate] = useState(event?.start.slice(0, 10) ?? day ?? "");
-  const [start, setStart] = useState(event?.start.slice(11) ?? "");
+  const [date, setDate] = useState(event?.start.slice(0, 10) ?? draft.day ?? "");
+  const [start, setStart] = useState(event?.start.slice(11) ?? draft.time ?? "");
   // How long it lasts. 0 means it has no end time.
   const [minutes, setMinutes] = useState(
-    event ? (event.end ? minutesBetween(event.start, event.end) : 0) : 60,
+    event ? (event.end ? minutesBetween(event.start, event.end) : 0) : (draft.minutes ?? 60),
   );
   const [place, setPlace] = useState(event?.place ?? "");
   const [pin, setPin] = useState<Place | undefined>(
@@ -57,7 +67,7 @@ export default function EventForm({
   const [sharedWith, setSharedWith] = useState<SharedWith>(event?.sharedWith ?? "nobody");
   const group = useLoad(sharedWith === "selected" ? listSelectedFriends : undefined);
   const [newGroup, setNewGroup] = useState<string[]>(); // missing until it's changed
-  const inviting = useInviting(event);
+  const inviting = useInviting(event, draft.invited);
   // Typing a different place means the old spot on the map no longer fits.
   const onMap = pin !== undefined && pin.name === place.trim();
   const formatTime = useFormatTime();
@@ -91,6 +101,7 @@ export default function EventForm({
       // If the invites fail, trying again mustn't add the event twice.
       setSaved(result);
       await inviting.save(result.id);
+      onSaved?.(result);
       onClose();
     } catch (error) {
       setError(errorMessage(error));
