@@ -11,6 +11,7 @@ import {
   type SavedEvent,
 } from "./requests";
 import Box from "./Box";
+import Clock from "./Clock";
 import EventForm from "./EventForm";
 import { formatDate, formatTime } from "./format";
 import MonthGrid from "./MonthGrid";
@@ -130,31 +131,27 @@ export default function Planner() {
 
       <div className="flex w-[37%] flex-col">
         <Box title="Invites" className={`h-[31%] shrink-0 border-b ${line}`} />
-        <Box title="Next event" className={`h-[24%] shrink-0 border-b ${line}`}>
+        <Box title="Next event" className={`flex-1 border-b ${line}`}>
           {next && (
             <>
-              <p className="mt-2">{next.title}</p>
-              <p>{next.place}</p>
+              <p className="mt-2 text-xl">{next.title}</p>
+              <p className="text-neutral-600">{next.place}</p>
+              {leaveBy && (
+                <p className="mt-4 text-2xl">
+                  Leave by{" "}
+                  <span className="whitespace-nowrap">{formatTime(leaveBy)}</span>
+                  {/* Leaving the day before, for events just after midnight. */}
+                  {leaveBy.slice(0, 10) !== next.start.slice(0, 10) &&
+                    ` on ${formatDate(leaveBy)}`}
+                </p>
+              )}
+              <p className="text-neutral-600">Starts {formatTime(next.start)}</p>
+              <p className="text-neutral-600">{formatDate(next.start)}</p>
             </>
           )}
           {plan && !next && <p className="mt-2">Nothing coming up</p>}
         </Box>
-        <Box title="Time" className={`h-[21%] shrink-0 border-b ${line}`}>
-          {next && leaveBy && (
-            <>
-              <p className="mt-2">
-                Leave by {formatTime(leaveBy)}
-                {/* Leaving the day before, for events just after midnight. */}
-                {leaveBy.slice(0, 10) !== next.start.slice(0, 10) &&
-                  ` on ${formatDate(leaveBy)}`}
-              </p>
-              <p>Starts {formatTime(next.start)}</p>
-            </>
-          )}
-        </Box>
-        <Box title="Date" className="flex-1">
-          {next && <p className="mt-2">{formatDate(next.start)}</p>}
-        </Box>
+        <Clock />
       </div>
     </div>
   );

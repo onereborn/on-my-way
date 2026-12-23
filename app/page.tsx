@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Planner from "./Planner";
 
 // Rough layout from the first sketch. Black, white and grey only:
@@ -13,7 +14,24 @@ export default function Home() {
         <header
           className={`flex h-[9%] shrink-0 items-center gap-4 border-b px-4 ${line}`}
         >
-          <div className={`mr-auto border px-3 py-1 ${line}`}>Logo</div>
+          <div className="mr-auto flex h-4/5 min-w-0 items-center gap-3">
+            <Image
+              src="/logo.svg"
+              alt="OnMyWay logo"
+              width={368}
+              height={503}
+              loading="eager"
+              className="h-full w-auto"
+            />
+            <Image
+              src="/wordmark.svg"
+              alt="OMW"
+              width={756}
+              height={250}
+              loading="eager"
+              className="hidden h-1/2 w-auto min-w-0 object-contain md:block"
+            />
+          </div>
           <div className={`border p-1 ${line}`}>
             <Icon label="Two people">
               <circle cx="8" cy="7" r="3" />
@@ -39,7 +57,7 @@ export default function Home() {
       </div>
 
       <section className="flex w-1/2 items-center justify-center">
-        <h2>Map</h2>
+        <h2 className="text-2xl/6">Map</h2>
       </section>
     </main>
   );
