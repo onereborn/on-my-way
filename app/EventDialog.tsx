@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import Dialog from "./Dialog";
 import EventForm from "./EventForm";
 import type { SavedEvent } from "./requests";
 
@@ -18,20 +19,8 @@ export default function EventDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
-  }, []);
-
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="event-dialog-title"
-      onClose={onClose}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg bg-white p-4 text-ink sm:p-6 backdrop:bg-black/50"
-    >
-      <h2 id="event-dialog-title" className="text-2xl">
-        {event ? "Edit event" : "Add event"}
-      </h2>
+    <Dialog ref={dialog} title={event ? "Edit event" : "Add event"} onClose={onClose}>
       <EventForm
         event={event}
         day={day}
@@ -41,6 +30,6 @@ export default function EventDialog({
           onSaved();
         }}
       />
-    </dialog>
+    </Dialog>
   );
 }

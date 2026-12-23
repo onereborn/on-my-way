@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatDate, formatTime } from "./format";
+import { formatDate } from "./format";
 import { getLeaveBy, type SavedEvent } from "./requests";
+import { useFormatTime } from "./settings";
 
 // The events on the day picked in the calendar.
 export default function DayPanel({
@@ -55,6 +56,7 @@ function DayEvent({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const formatTime = useFormatTime();
   const [typedLeaveBy, setLeaveBy] = useState<string>();
   const leaveBy = mapLeaveBy ?? typedLeaveBy;
 

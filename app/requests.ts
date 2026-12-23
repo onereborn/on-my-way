@@ -17,6 +17,13 @@ export type Trip = {
 };
 export type Clash = { firstId: string; secondId: string; message: string };
 
+export type User = {
+  id: string;
+  username: string;
+  email: string;
+  verified?: boolean; // whether they typed in the code we emailed them
+};
+
 export async function listEvents(): Promise<SavedEvent[]> {
   return (await call("GET", "/api/events")).json();
 }
@@ -59,6 +66,62 @@ export async function getClashes(events: SavedEvent[]): Promise<Clash[]> {
   return clashes;
 }
 
+// Python keeps you logged in with a cookie the browser looks after by itself.
+export async function getMe(): Promise<User | null> {
+  try {
+    return await (await call("GET", "/api/me")).json();
+  } catch (error) {
+    if (error instanceof RequestError && error.status === 401) return null; // logged out
+    throw error;
+  }
+}
+
+export async function signUp(account: {
+  email: string;
+  username: string;
+  password: string;
+}): Promise<User> {
+  return (await call("POST", "/api/accounts", account)).json();
+}
+
+export async function logIn(login: { email: string; password: string }): Promise<User> {
+  return (await call("POST", "/api/login", login)).json();
+}
+
+export async function logOut() {
+  await call("POST", "/api/logout");
+}
+
+export async function verifyEmail(code: string): Promise<User> {
+  return (await call("POST", "/api/verify", { code })).json();
+}
+
+export async function sendVerifyCode() {
+  await call("POST", "/api/verify/send");
+}
+
+export async function sendResetCode(email: string) {
+  await call("POST", "/api/password/forgot", { email });
+}
+
+// Logs them in as well.
+export async function resetPassword(reset: {
+  email: string;
+  code: string;
+  password: string;
+}): Promise<User> {
+  return (await call("POST", "/api/password/reset", reset)).json();
+}
+
+class RequestError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number, // missing when the backend didn't answer
+  ) {
+    super(message);
+  }
+}
+
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
@@ -75,8 +138,9 @@ async function call(method: string, path: string, body?: unknown) {
   // Python explains errors in "detail": either text or a list of problems.
   const detail = (await response?.json().catch(() => null))?.detail;
   const reason = Array.isArray(detail) ? detail[0]?.msg : detail;
-  throw new Error(
+  throw new RequestError(
     reason?.replace("Value error, ", "") ??
       "The backend isn't responding. Check that it's running, then try again.",
+    response?.status,
   );
 }
