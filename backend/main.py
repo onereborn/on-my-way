@@ -24,6 +24,7 @@ app.include_router(routes_router)
 
 TravelMode = Literal["walk", "bike", "drive"]
 SharedWith = Literal["nobody", "friends", "selected"]
+EventType = Literal["class", "study", "work", "social", "other"]
 
 
 # ---------- What an event looks like ----------
@@ -57,8 +58,9 @@ class NewEvent(EventDetails):
     place: Name
     travelMinutes: int = Field(default=0, ge=0, le=10080)  # Up to a week.
     readyMinutes: int = Field(default=0, ge=0, le=10080)
-    # Who can see what it is. Leave it out to keep an event as it was.
-    sharedWith: SharedWith | None = None
+    # Leave these out to keep an event as it was.
+    sharedWith: SharedWith | None = None  # Who can see what it is.
+    type: EventType | None = None
 
     @model_validator(mode="after")
     def check_year(self):
@@ -108,7 +110,8 @@ def create_table():
                 lng REAL,
                 seriesId TEXT,
                 userId TEXT,
-                sharedWith TEXT NOT NULL DEFAULT 'nobody'
+                sharedWith TEXT NOT NULL DEFAULT 'nobody',
+                type TEXT NOT NULL DEFAULT 'other'
             )
             """
         )
@@ -120,6 +123,7 @@ def create_table():
             ("seriesId", "TEXT"),
             ("userId", "TEXT"),  # Whose event it is.
             ("sharedWith", "TEXT NOT NULL DEFAULT 'nobody'"),
+            ("type", "TEXT NOT NULL DEFAULT 'other'"),
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
@@ -141,7 +145,8 @@ def to_friends_event(row: sqlite3.Row) -> dict:
     if row["end"] is not None:
         event["end"] = row["end"]
     if row["shared"]:
-        event |= {"title": row["title"], "place": row["place"], "shared": True}
+        event |= {name: row[name] for name in ("title", "place", "type")}
+        event["shared"] = True
     return event
 
 
@@ -265,6 +270,7 @@ def add_event(event: AddEvent, user: CurrentUser):
                 series_id,
                 user["id"],
                 event.sharedWith or "nobody",
+                event.type or "other",
             )
         )
 
@@ -273,8 +279,8 @@ def add_event(event: AddEvent, user: CurrentUser):
             """
             INSERT INTO events
                 (id, title, place, start, "end", travelMinutes, readyMinutes,
-                lat, lng, seriesId, userId, sharedWith)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                lat, lng, seriesId, userId, sharedWith, type)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             rows,
         )
@@ -294,7 +300,7 @@ def list_friends_events(username: str, user: CurrentUser):
             )
         rows = db.execute(
             """
-            SELECT id, title, place, start, "end",
+            SELECT id, title, place, start, "end", type,
                 userId = :me OR sharedWith = 'friends' OR (
                     sharedWith = 'selected' AND EXISTS (
                         SELECT 1 FROM selectedFriends
@@ -350,6 +356,7 @@ def get_trip(
     leave_time = leave_by(start, route["minutes"])
     return {"leaveBy": to_text(leave_time), **route}
 
+
 @app.put("/api/events/{event_id}")
 def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -358,7 +365,7 @@ def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
             UPDATE events
             SET title = ?, place = ?, start = ?, "end" = ?,
                 travelMinutes = ?, readyMinutes = ?, lat = ?, lng = ?,
-                sharedWith = COALESCE(?, sharedWith)
+                sharedWith = COALESCE(?, sharedWith), type = COALESCE(?, type)
             WHERE id = ? AND userId = ?
             """,
             (
@@ -371,6 +378,7 @@ def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
                 event.lat,
                 event.lng,
                 event.sharedWith,
+                event.type,
                 event_id,
                 user["id"],
             ),
