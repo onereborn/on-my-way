@@ -10,12 +10,14 @@ from pydantic import BaseModel, Field, NaiveDatetime, model_validator
 from accounts import CurrentUser
 from accounts import router as accounts_router
 from database import connect
+from friends import router as friends_router
 from places import router as places_router
 from routes import get_route
 from routes import router as routes_router
 
 app = FastAPI(title="OnMyWay")
 app.include_router(accounts_router)
+app.include_router(friends_router)
 app.include_router(places_router)
 app.include_router(routes_router)
 

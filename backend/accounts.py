@@ -136,22 +136,25 @@ def create_tables():
         )
 
 
+def to_picture(row: sqlite3.Row) -> dict | None:
+    if row["pictureEmoji"] is None:
+        return None  # They haven't picked one yet.
+    return {"emoji": row["pictureEmoji"], "colour": row["pictureColour"]}
+
+
 def to_user(row: sqlite3.Row) -> dict:
     # Never the password or salt. Only send this to the person it's about,
     # because it has their email and home address in it.
     home = None
     if row["homeName"] is not None:
         home = {"name": row["homeName"], "lat": row["homeLat"], "lng": row["homeLng"]}
-    picture = None  # Until they pick one.
-    if row["pictureEmoji"] is not None:
-        picture = {"emoji": row["pictureEmoji"], "colour": row["pictureColour"]}
     return {
         "id": row["id"],
         "username": row["username"],
         "email": row["email"],
         "verified": bool(row["verified"]),
         "home": home,
-        "picture": picture,
+        "picture": to_picture(row),
     }
 
 
