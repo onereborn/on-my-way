@@ -1,35 +1,65 @@
 # OnMyWay
 
-The calendar that gets you there on time.
+**The calendar that gets you there on time.**
 
-## Getting started
+A normal calendar tells you when something starts. OnMyWay tells you when to leave.
 
-You need Git and Node.js (LTS). On Windows:
+We're making it for Cosmo Hackathon 2026, where the theme is helping students and communities. Students spend the day moving between classes, work, clubs and friends, and it's easy to forget how long it takes to get from one to the next.
+
+## What it does
+
+- **Leave-by times:** see when to set off for your next event, with time to get ready included
+- **Clash warnings:** find out when there isn't enough time to get from one event to another
+- **Calendar:** add events, see them on a month view, and delete them
+
+## What we're working on
+
+- Searching for a place when you add an event
+- A map that shows where to go and the route to get there
+- Leave-by times worked out from the real route, whether you walk, bike or drive
+- Friends and invites
+
+The back end can already find places and work out routes. We're connecting them to the website next.
+
+## Run it yourself
+
+You need [Git](https://git-scm.com/downloads), [Node.js](https://nodejs.org) (LTS) and Python 3.12. These commands are for PowerShell on Windows.
+
+**1. Download it and set it up (once):**
 
 ```powershell
 git clone https://github.com/onereborn/on-my-way.git
 cd on-my-way
 npm.cmd install
-npm.cmd run dev
-```
-
-Then open http://localhost:3000. The home page is in `app/page.tsx`.
-
-## Python backend
-
-You need Python 3.12. Run this once:
-
-```powershell
 py -3.12 -m venv backend\.venv
 backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 ```
 
-Then start it in a second terminal, next to the website:
+**2. Start the back end:**
 
 ```powershell
 backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --reload --reload-dir backend --port 8000
 ```
 
-Try your endpoints at http://localhost:8000/docs.
+**3. Start the website in a second terminal:**
 
-Keep API keys in `.env.local`, which Git ignores. Never commit them.
+```powershell
+npm.cmd run dev
+```
+
+Then open http://localhost:3000. You can try the back end by itself at http://localhost:8000/docs.
+
+## Built with
+
+- **Website:** Next.js, React, TypeScript and Tailwind CSS
+- **Back end:** Python, FastAPI and SQLite
+- **Places and routes:** data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
+
+## Team
+
+- [onereborn](https://github.com/onereborn): back end
+- [c0dksq](https://github.com/c0dksq): design and front end
+
+## License
+
+[MIT](LICENSE)
