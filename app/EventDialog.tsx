@@ -27,7 +27,7 @@ export default function EventDialog({
       ref={dialog}
       aria-labelledby="event-dialog-title"
       onClose={onClose}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg bg-white p-6 text-ink backdrop:bg-black/50"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg bg-white p-4 text-ink sm:p-6 backdrop:bg-black/50"
     >
       <h2 id="event-dialog-title" className="text-2xl">
         {event ? "Edit event" : "Add event"}

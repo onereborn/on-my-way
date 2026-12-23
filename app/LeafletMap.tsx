@@ -99,7 +99,7 @@ export default function LeafletMap({
   }, [start, end, line]);
 
   // "isolate" keeps Leaflet's layers under the search matches.
-  return <div ref={box} aria-label="Map" role="region" className="isolate size-full font-sans!" />;
+  return <div ref={box} aria-label="Map" role="region" className="isolate size-full bg-[#f3f3f1]! font-sans!" />;
 }
 
 // MapLibre needs WebGL, which a few devices have turned off. They get the plain map.

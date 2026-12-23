@@ -97,7 +97,7 @@ export default function TripMap({
           <button
             type="button"
             onClick={() => !locating && locate()}
-            className="h-11 border border-[#767676] px-4 whitespace-nowrap"
+            className="h-11 border border-[#767676] px-4 whitespace-nowrap max-md:w-full"
           >
             {locating ? "Finding you..." : "Use my location"}
           </button>
@@ -105,14 +105,14 @@ export default function TripMap({
         {locationError && <p role="alert">{locationError}</p>}
 
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div role="group" aria-label="How you're travelling" className="flex">
+          <div role="group" aria-label="How you're travelling" className="flex max-md:w-full">
             {modes.map((option) => (
               <button
                 key={option.mode}
                 type="button"
                 aria-pressed={option.mode === mode}
                 onClick={() => onMode(option.mode)}
-                className={`-ml-px h-11 border border-[#767676] px-4 first:ml-0 ${
+                className={`-ml-px h-11 border border-[#767676] px-4 first:ml-0 max-md:flex-1 ${
                   option.mode === mode ? "bg-ink text-white" : ""
                 }`}
               >
