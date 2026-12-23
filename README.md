@@ -33,13 +33,6 @@ Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) shows what we're
 
 ## How it works
 
-```mermaid
-flowchart LR
-    website["Website<br>Next.js"] -->|/api| backend["Back end<br>FastAPI"]
-    backend --> database[("Database<br>SQLite")]
-    backend --> maps["Places and routes<br>OpenStreetMap"]
-```
-
 The website shows the calendar and the map. The back end does the thinking: it finds places, gets the real travel time, and works out leave-by times and clashes.
 
 | Part | Built with |
