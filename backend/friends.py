@@ -198,6 +198,12 @@ def remove_friend(username: str, user: CurrentUser):
             """,
             (user["id"], person["id"], person["id"], user["id"]),
         )
+        # They can't go to each other's events any more either.
+        for guest, host in ((user, person), (person, user)):
+            hosted = "(SELECT id FROM events WHERE userId = ?)"
+            ids = (guest["id"], host["id"])
+            db.execute(f"DELETE FROM invites WHERE userId = ? AND eventId IN {hosted}", ids)
+            db.execute(f"DELETE FROM events WHERE userId = ? AND hostEventId IN {hosted}", ids)
     if not removed:
         raise HTTPException(status_code=404, detail="They aren't in your friends or requests")
 
