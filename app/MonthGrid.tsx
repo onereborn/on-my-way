@@ -75,7 +75,7 @@ export default function MonthGrid({
                 title={titles.join(", ") || undefined}
                 onClick={() => onPick(day)}
                 className={[
-                  "flex h-12 w-full cursor-pointer items-center justify-center border-2 text-lg",
+                  "relative flex h-12 w-full cursor-pointer items-center justify-center border-2 text-lg",
                   "md:h-23.5 md:items-start md:justify-start md:px-1.5 md:pt-1.5",
                   day === picked ? "border-accent" : "border-transparent",
                   titles.length ? "bg-neutral-200" : "",
@@ -83,6 +83,10 @@ export default function MonthGrid({
                 ].join(" ")}
               >
                 {index + 1}
+                {/* Under the number, and placed so the number doesn't move. */}
+                {titles.length > 0 && (
+                  <span className="absolute bottom-0.5 left-1/2 size-2 -translate-x-1/2 rounded-full bg-accent md:top-9 md:left-2 md:translate-x-0" />
+                )}
               </button>
             </li>
           );
