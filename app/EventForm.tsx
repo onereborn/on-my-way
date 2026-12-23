@@ -28,6 +28,7 @@ export default function EventForm({
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
+  const [date, setDate] = useState(event?.start.slice(0, 10) ?? day ?? "");
   const [start, setStart] = useState(event?.start.slice(11) ?? "");
   const [end, setEnd] = useState(event?.end?.slice(11) ?? "");
   const [place, setPlace] = useState(event?.place ?? "");
@@ -45,7 +46,6 @@ export default function EventForm({
     const data = new FormData(form);
     const text = (name: string) => String(data.get(name)).trim();
 
-    const date = text("date");
     const endDate = endsNextDay ? dayAfter(date) : date;
     const details: NewEvent = {
       title: text("title"),
@@ -102,14 +102,18 @@ export default function EventForm({
             setPin(picked);
           }}
         />
-        <TravelTime to={onMap ? pin : undefined} />
+        <TravelTime
+          to={onMap ? pin : undefined}
+          arriveBy={date && start ? `${date}T${start}` : undefined}
+        />
       </div>
       <label className="col-span-2">
         Date
         <input
           name="date"
           type="date"
-          defaultValue={event?.start.slice(0, 10) ?? day}
+          value={date}
+          onChange={(change) => setDate(change.target.value)}
           required
           className={field}
         />

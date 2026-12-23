@@ -137,7 +137,10 @@ def find_clashes(events: list[TimedEvent], mode: TravelMode) -> list[dict]:
         
         if gap < 180 and previous.lat is not None and event.lat is not None:
             try:
-                travel = get_route(previous.lat, previous.lng, event.lat, event.lng, mode)["minutes"]
+                route = get_route(
+                    previous.lat, previous.lng, event.lat, event.lng, mode, event.start
+                )
+                travel = route["minutes"]
             except HTTPException:
                 pass  # No route, so keep the typed-in minutes.
 
@@ -276,8 +279,8 @@ def get_trip(
     if row["lat"] is None:
         raise HTTPException(status_code=400, detail="This event has no spot on the map")
 
-    route = get_route(fromLat, fromLng, row["lat"], row["lng"], mode)
     start = datetime.fromisoformat(row["start"])
+    route = get_route(fromLat, fromLng, row["lat"], row["lng"], mode, start)
     leave_time = leave_by(start, route["minutes"])
     return {"leaveBy": to_text(leave_time), **route}
 

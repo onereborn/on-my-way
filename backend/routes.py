@@ -8,6 +8,9 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import NaiveDatetime
+
+from traffic import drive_minutes
 
 router = APIRouter()
 
@@ -61,6 +64,7 @@ def get_route(
     toLat: float = Query(ge=-90, le=90),
     toLng: float = Query(ge=-180, le=180),
     mode: Literal["walk", "bike", "drive"] = "walk",
+    arriveBy: NaiveDatetime | None = None,  # Only changes drives, for the traffic.
 ):
     try:
         route = find_route(
@@ -71,4 +75,7 @@ def get_route(
 
     if route is None:
         raise HTTPException(status_code=404, detail="No route found between these places")
+    if mode == "drive":
+        # The service only knows how long it takes with nobody else on the road.
+        return {**route, "minutes": drive_minutes(route["minutes"], route["km"], arriveBy)}
     return route
