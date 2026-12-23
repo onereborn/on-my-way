@@ -198,6 +198,32 @@ def check_guest_edit(old: sqlite3.Row, new: NewEvent):
         raise HTTPException(status_code=403, detail=f"Only {old['host']} can share this event")
 
 
+# The parts of an event you can change. Anything left out stays as it was.
+def to_changes(event: NewEvent) -> dict:
+    changes = event.model_dump(exclude={"start", "end"})
+    changes["start"] = to_text(event.start)
+    changes["end"] = to_text(event.end) if event.end else None
+    for name in ("sharedWith", "type"):
+        if changes[name] is None:
+            del changes[name]
+    return changes
+
+
+def change_event(db: sqlite3.Connection, event_id: str, changes: dict):
+    columns = ", ".join(f'"{name}" = :{name}' for name in changes)
+    db.execute(f"UPDATE events SET {columns} WHERE id = :id", {**changes, "id": event_id})
+    # Everyone who said yes to an invite has a copy, so change those too.
+    db.execute(
+        """
+        UPDATE events
+        SET (title, place, start, "end", lat, lng) =
+            (SELECT title, place, start, "end", lat, lng FROM events WHERE id = ?1)
+        WHERE hostEventId = ?1
+        """,
+        (event_id,),
+    )
+
+
 create_table()
 
 
@@ -413,37 +439,44 @@ def get_trip(
 def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
     with closing(connect()) as db, db:
         check_guest_edit(get_my_event(db, event_id, user["id"]), event)
-        db.execute(
-            """
-            UPDATE events
-            SET title = ?, place = ?, start = ?, "end" = ?,
-                travelMinutes = ?, readyMinutes = ?, lat = ?, lng = ?,
-                sharedWith = COALESCE(?, sharedWith), type = COALESCE(?, type)
-            WHERE id = ? AND userId = ?
-            """,
-            (
-                event.title,
-                event.place,
-                to_text(event.start),
-                to_text(event.end) if event.end else None,
-                event.travelMinutes,
-                event.readyMinutes,
-                event.lat,
-                event.lng,
-                event.sharedWith,
-                event.type,
-                event_id,
-                user["id"],
-            ),
-        )
-        # Everyone who said yes to an invite has a copy, so change those too.
-        db.execute(
-            """
-            UPDATE events
-            SET (title, place, start, "end", lat, lng) =
-                (SELECT title, place, start, "end", lat, lng FROM events WHERE id = ?1)
-            WHERE hostEventId = ?1
-            """,
-            (event_id,),
-        )
+        change_event(db, event_id, to_changes(event))
         return to_event(get_my_event(db, event_id, user["id"]))
+
+
+# Changes every week of a repeating event. Send one week the way you want it, and whatever
+# you changed is changed in the other weeks too.
+@app.put("/api/events/{event_id}/series")
+def edit_series(event_id: str, event: NewEvent, user: CurrentUser):
+    with closing(connect()) as db, db:
+        old = get_my_event(db, event_id, user["id"])
+        if old["seriesId"] is None:
+            raise HTTPException(status_code=400, detail="This event doesn't repeat")
+
+        # Only copy what's different, so a week with its own room or time keeps it.
+        new = to_changes(event)
+        changes = {name: value for name, value in new.items() if value != old[name]}
+        if changes.keys() & {"place", "lat", "lng"}:
+            changes |= {name: new[name] for name in ("place", "lat", "lng")}
+
+        old_start = datetime.fromisoformat(old["start"])
+        old_length = old["end"] and datetime.fromisoformat(old["end"]) - old_start
+        length = event.end and event.end - event.start
+        moved_by = event.start - old_start
+
+        weeks = db.execute(
+            "SELECT * FROM events WHERE seriesId = ? AND userId = ?", (old["seriesId"], user["id"])
+        ).fetchall()
+        for week in weeks:
+            start = datetime.fromisoformat(week["start"]) + moved_by
+            if length != old_length:
+                end = length and start + length
+            else:
+                end = week["end"] and datetime.fromisoformat(week["end"]) + moved_by
+            changes |= {"start": to_text(start), "end": end and to_text(end)}
+            change_event(db, week["id"], changes)
+
+        rows = db.execute(
+            "SELECT * FROM events WHERE seriesId = ? AND userId = ? ORDER BY start",
+            (old["seriesId"], user["id"]),
+        ).fetchall()
+    return [to_event(row) for row in rows]
