@@ -12,6 +12,8 @@ from accounts import router as accounts_router
 from database import connect
 from friends import find_person, get_status
 from friends import router as friends_router
+from invites import router as invites_router
+from invites import tidy_invites
 from places import router as places_router
 from routes import get_route
 from routes import router as routes_router
@@ -19,6 +21,7 @@ from routes import router as routes_router
 app = FastAPI(title="OnMyWay")
 app.include_router(accounts_router)
 app.include_router(friends_router)
+app.include_router(invites_router)
 app.include_router(places_router)
 app.include_router(routes_router)
 
@@ -111,7 +114,8 @@ def create_table():
                 seriesId TEXT,
                 userId TEXT,
                 sharedWith TEXT NOT NULL DEFAULT 'nobody',
-                type TEXT NOT NULL DEFAULT 'other'
+                type TEXT NOT NULL DEFAULT 'other',
+                hostEventId TEXT
             )
             """
         )
@@ -124,9 +128,35 @@ def create_table():
             ("userId", "TEXT"),  # Whose event it is.
             ("sharedWith", "TEXT NOT NULL DEFAULT 'nobody'"),
             ("type", "TEXT NOT NULL DEFAULT 'other'"),
+            ("hostEventId", "TEXT"),  # The event this is a copy of, if you were invited to it.
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
+        db.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS oneCopyEach
+            ON events (hostEventId, userId) WHERE hostEventId IS NOT NULL
+            """
+        )
+
+
+# Also finds who invited you, for events that came from an invite.
+EVENTS_WITH_HOST = """
+    SELECT events.*, (
+        SELECT username FROM events AS original JOIN users ON users.id = original.userId
+        WHERE original.id = events.hostEventId
+    ) AS host
+    FROM events
+"""
+
+
+def get_my_event(db: sqlite3.Connection, event_id: str, user_id: str) -> sqlite3.Row:
+    row = db.execute(
+        f"{EVENTS_WITH_HOST} WHERE id = ? AND userId = ?", (event_id, user_id)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return row
 
 
 def to_event(row: sqlite3.Row) -> dict:
@@ -148,6 +178,22 @@ def to_friends_event(row: sqlite3.Row) -> dict:
         event |= {name: row[name] for name in ("title", "place", "type")}
         event["shared"] = True
     return event
+
+
+def check_guest_edit(old: sqlite3.Row, new: NewEvent):
+    # If you were invited, you can change its type, but the rest is up to the host.
+    if old["hostEventId"] is None:
+        return
+    before = (
+        old["title"].strip(), old["place"].strip(), old["start"], old["end"], old["lat"], old["lng"]
+    )
+    after = (
+        new.title, new.place, to_text(new.start), new.end and to_text(new.end), new.lat, new.lng
+    )
+    if before != after:
+        raise HTTPException(status_code=403, detail=f"Only {old['host']} can change this event")
+    if new.sharedWith not in (None, "nobody"):
+        raise HTTPException(status_code=403, detail=f"Only {old['host']} can share this event")
 
 
 create_table()
@@ -239,7 +285,7 @@ def get_clashes(events: list[TimedEvent], mode: TravelMode = "walk"):
 def list_events(user: CurrentUser):
     with closing(connect()) as db:
         rows = db.execute(
-            "SELECT * FROM events WHERE userId = ? ORDER BY start", (user["id"],)
+            f"{EVENTS_WITH_HOST} WHERE userId = ? ORDER BY start", (user["id"],)
         ).fetchall()
     return [to_event(row) for row in rows]
 
@@ -301,7 +347,9 @@ def list_friends_events(username: str, user: CurrentUser):
         rows = db.execute(
             """
             SELECT id, title, place, start, "end", type,
-                userId = :me OR sharedWith = 'friends' OR (
+                userId = :me OR sharedWith = 'friends' OR hostEventId IN (
+                    SELECT id FROM events WHERE userId = :me
+                ) OR (
                     sharedWith = 'selected' AND EXISTS (
                         SELECT 1 FROM selectedFriends
                         WHERE selectedFriends.userId = events.userId AND friendId = :me
@@ -320,6 +368,7 @@ def delete_event(event_id: str, user: CurrentUser):
         deleted = db.execute(
             "DELETE FROM events WHERE id = ? AND userId = ?", (event_id, user["id"])
         ).rowcount
+        tidy_invites(db)
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Event not found")
 
@@ -330,6 +379,7 @@ def delete_series(series_id: str, user: CurrentUser):
         deleted = db.execute(
             "DELETE FROM events WHERE seriesId = ? AND userId = ?", (series_id, user["id"])
         ).rowcount
+        tidy_invites(db)
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Repeating event not found")
 
@@ -360,6 +410,7 @@ def get_trip(
 @app.put("/api/events/{event_id}")
 def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
     with closing(connect()) as db, db:
+        check_guest_edit(get_my_event(db, event_id, user["id"]), event)
         db.execute(
             """
             UPDATE events
@@ -383,9 +434,14 @@ def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
                 user["id"],
             ),
         )
-        row = db.execute(
-            "SELECT * FROM events WHERE id = ? AND userId = ?", (event_id, user["id"])
-        ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Event not found")
-    return to_event(row)
+        # Everyone who said yes to an invite has a copy, so change those too.
+        db.execute(
+            """
+            UPDATE events
+            SET (title, place, start, "end", lat, lng) =
+                (SELECT title, place, start, "end", lat, lng FROM events WHERE id = ?1)
+            WHERE hostEventId = ?1
+            """,
+            (event_id,),
+        )
+        return to_event(get_my_event(db, event_id, user["id"]))

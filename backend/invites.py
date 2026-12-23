@@ -1,0 +1,194 @@
+import sqlite3
+from contextlib import closing
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from accounts import CurrentUser
+from database import connect
+from friends import find_person, get_status, to_person
+
+router = APIRouter()
+
+
+class SendInvites(BaseModel):
+    usernames: list[str] = Field(min_length=1, max_length=100)
+
+
+# ---------- Database ----------
+
+def create_table():
+    with closing(connect()) as db, db:
+        # Saying yes puts a copy of the event in their calendar (see hostEventId in main.py).
+        # The answer is waiting, accepted or declined.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS invites (
+                eventId TEXT NOT NULL,
+                userId TEXT NOT NULL,
+                answer TEXT NOT NULL DEFAULT 'waiting',
+                PRIMARY KEY (eventId, userId)
+            )
+            """
+        )
+
+
+create_table()
+
+
+# ---------- Helpers ----------
+
+# Run this after deleting any events.
+def tidy_invites(db: sqlite3.Connection):
+    # The event is gone, so take it out of the calendars of everyone who was going.
+    db.execute(
+        """
+        DELETE FROM events
+        WHERE hostEventId IS NOT NULL AND hostEventId NOT IN (SELECT id FROM events)
+        """
+    )
+    db.execute("DELETE FROM invites WHERE eventId NOT IN (SELECT id FROM events)")
+    # Someone deleted their copy, so they aren't going any more.
+    db.execute(
+        """
+        UPDATE invites SET answer = 'declined'
+        WHERE answer = 'accepted' AND NOT EXISTS (
+            SELECT 1 FROM events
+            WHERE hostEventId = invites.eventId AND events.userId = invites.userId
+        )
+        """
+    )
+
+
+def check_host(db: sqlite3.Connection, event_id: str, user_id: str):
+    event = db.execute(
+        "SELECT hostEventId FROM events WHERE id = ? AND userId = ?", (event_id, user_id)
+    ).fetchone()
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    if event["hostEventId"] is not None:
+        raise HTTPException(
+            status_code=403, detail="Only the person who made this event can invite people"
+        )
+
+
+def list_guests(db: sqlite3.Connection, event_id: str) -> list[dict]:
+    rows = db.execute(
+        """
+        SELECT users.*, invites.answer FROM invites JOIN users ON users.id = invites.userId
+        WHERE invites.eventId = ?
+        ORDER BY users.username
+        """,
+        (event_id,),
+    ).fetchall()
+    return [{**to_person(row, "friends"), "answer": row["answer"]} for row in rows]
+
+
+def answer_invite(db: sqlite3.Connection, event_id: str, user_id: str, answer: str):
+    changed = db.execute(
+        "UPDATE invites SET answer = ? WHERE eventId = ? AND userId = ?",
+        (answer, event_id, user_id),
+    ).rowcount
+    if not changed:
+        raise HTTPException(status_code=404, detail="That invite isn't there any more")
+
+
+def delete_copy(db: sqlite3.Connection, event_id: str, user_id: str):
+    db.execute("DELETE FROM events WHERE hostEventId = ? AND userId = ?", (event_id, user_id))
+
+
+def to_invite(row: sqlite3.Row) -> dict:
+    # Never add travel times here, as they give away where the other person lives.
+    names = ("id", "title", "place", "start", "end", "lat", "lng", "type")
+    event = {name: row["event_" + name] for name in names}
+    return {
+        "answer": row["answer"],
+        "host": to_person(row, "friends"),
+        "event": {name: value for name, value in event.items() if value is not None},
+    }
+
+
+# ---------- Addresses the website can call ----------
+
+# The invites you've been sent, with your answers.
+@router.get("/api/invites")
+def list_invites(user: CurrentUser):
+    with closing(connect()) as db:
+        rows = db.execute(
+            """
+            SELECT users.*, invites.answer,
+                events.id AS event_id, title AS event_title, place AS event_place,
+                start AS event_start, "end" AS event_end, lat AS event_lat, lng AS event_lng,
+                type AS event_type
+            FROM invites
+            JOIN events ON events.id = invites.eventId
+            JOIN users ON users.id = events.userId
+            WHERE invites.userId = ?
+            ORDER BY start
+            """,
+            (user["id"],),
+        ).fetchall()
+    return [to_invite(row) for row in rows]
+
+
+@router.post("/api/invites/{event_id}/accept", status_code=204)
+def accept_invite(event_id: str, user: CurrentUser):
+    with closing(connect()) as db, db:
+        answer_invite(db, event_id, user["id"], "accepted")
+        # Does nothing if they said yes before, as you can only have one copy each.
+        db.execute(
+            """
+            INSERT OR IGNORE INTO events
+                (id, title, place, start, "end", travelMinutes, readyMinutes,
+                lat, lng, userId, type, hostEventId)
+            SELECT lower(hex(randomblob(16))), title, place, start, "end", 0, 0,
+                lat, lng, ?, type, id
+            FROM events WHERE id = ?
+            """,
+            (user["id"], event_id),
+        )
+
+
+# This works after saying yes too, and takes the event out of your calendar.
+@router.post("/api/invites/{event_id}/decline", status_code=204)
+def decline_invite(event_id: str, user: CurrentUser):
+    with closing(connect()) as db, db:
+        answer_invite(db, event_id, user["id"], "declined")
+        delete_copy(db, event_id, user["id"])
+
+
+# Who you've invited to your event, with their answers.
+@router.get("/api/events/{event_id}/invites")
+def get_guests(event_id: str, user: CurrentUser):
+    with closing(connect()) as db:
+        check_host(db, event_id, user["id"])
+        return list_guests(db, event_id)
+
+
+@router.post("/api/events/{event_id}/invites", status_code=201)
+def send_invites(event_id: str, invites: SendInvites, user: CurrentUser):
+    with closing(connect()) as db, db:
+        check_host(db, event_id, user["id"])
+        for username in invites.usernames:
+            person = find_person(db, username)
+            if get_status(db, user["id"], person["id"]) != "friends":
+                raise HTTPException(status_code=400, detail=f"{username} isn't your friend")
+            # Someone who's already invited keeps their answer.
+            db.execute(
+                "INSERT OR IGNORE INTO invites (eventId, userId) VALUES (?, ?)",
+                (event_id, person["id"]),
+            )
+        return list_guests(db, event_id)
+
+
+@router.delete("/api/events/{event_id}/invites/{username}", status_code=204)
+def take_back_invite(event_id: str, username: str, user: CurrentUser):
+    with closing(connect()) as db, db:
+        check_host(db, event_id, user["id"])
+        person = find_person(db, username)
+        removed = db.execute(
+            "DELETE FROM invites WHERE eventId = ? AND userId = ?", (event_id, person["id"])
+        ).rowcount
+        if not removed:
+            raise HTTPException(status_code=404, detail="They aren't invited")
+        delete_copy(db, event_id, person["id"])
