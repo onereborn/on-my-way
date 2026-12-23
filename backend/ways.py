@@ -112,14 +112,18 @@ def is_same_way(one: dict, other: dict) -> bool:
     return True
 
 
-# The rest of a way, for someone who's already part of the way along it.
-def cut_route(route: dict, along: float) -> dict:
-    line = route["line"]
+# The spot that's this far along a line.
+def get_spot(line: list, along: float) -> Spot:
     index = min(int(along), len(line) - 2)
     (lat1, lng1), (lat2, lng2) = line[index], line[index + 1]
     part = along - index
-    here = [round(lat1 + (lat2 - lat1) * part, 5), round(lng1 + (lng2 - lng1) * part, 5)]
-    left = [here, *line[index + 1 :]]
+    return round(lat1 + (lat2 - lat1) * part, 5), round(lng1 + (lng2 - lng1) * part, 5)
+
+
+# The rest of a way, for someone who's already part of the way along it.
+def cut_route(route: dict, along: float) -> dict:
+    line = route["line"]
+    left = [list(get_spot(line, along)), *line[min(int(along), len(line) - 2) + 1 :]]
     share = get_length(left) / (get_length(line) or 1)
     return {
         **route,
