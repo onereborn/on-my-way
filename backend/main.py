@@ -218,3 +218,30 @@ def get_trip(
     start = datetime.fromisoformat(row["start"])
     leave_time = leave_by(start, route["minutes"], row["readyMinutes"])
     return {"leaveBy": to_text(leave_time), **route}
+
+@app.put("/api/events/{event_id}")
+def edit_event(event_id: str, event: NewEvent):
+    with closing(connect()) as db, db:
+        db.execute(
+            """
+            UPDATE events
+            SET title = ?, place = ?, start = ?, "end" = ?,
+                travelMinutes = ?, readyMinutes = ?, lat = ?, lng = ?
+            WHERE id = ?
+            """,
+            (
+                event.title,
+                event.place,
+                to_text(event.start),
+                to_text(event.end) if event.end else None,
+                event.travelMinutes,
+                event.readyMinutes,
+                event.lat,
+                event.lng,
+                event_id,
+            ),
+        )
+        row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return to_event(row)
