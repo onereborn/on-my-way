@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_v
 
 from accounts import CurrentUser
 from accounts import router as accounts_router
+from backup import router as backup_router
 from database import connect
 from free import router as free_router
 from friends import find_person, get_status
@@ -23,6 +24,7 @@ from timetable import router as timetable_router
 
 app = FastAPI(title="OnMyWay")
 app.include_router(accounts_router)
+app.include_router(backup_router)
 app.include_router(free_router)
 app.include_router(friends_router)
 app.include_router(invites_router)
