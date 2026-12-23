@@ -10,8 +10,10 @@ import {
   getMe,
   isLoggedOut,
   listEvents,
+  listInvites,
   listPeople,
   type Clash,
+  type Invite,
   type People,
   type Place,
   type SavedEvent,
@@ -45,6 +47,7 @@ function useLoadedPlan() {
   const settings = useSettings();
   const startPlace = useStartPlace();
   const [plan, setPlan] = useState<Plan>();
+  const [invites, setInvites] = useState<Invite[]>([]); // the ones waiting for an answer
   const [error, setError] = useState<string>();
   // Until these are chosen on the map, they're worked out below.
   // Null means the starting place was cleared, and "here" follows where they are.
@@ -91,6 +94,7 @@ function useLoadedPlan() {
   if (person !== shownTo) {
     setShownTo(person);
     setPlan(undefined);
+    setInvites([]);
     setError(undefined);
     setFrom(undefined);
     setMode(undefined);
@@ -127,6 +131,17 @@ function useLoadedPlan() {
       getClashes(loaded.events, mode).then((clashes) => {
         if (mine === latest.current) setPlan({ ...loaded, clashes });
       }, failed);
+      // Separate from the events, so a problem with invites can't hide the calendar.
+      return listInvites().then((all) => {
+        if (mine !== latest.current) return;
+        const now = new Date();
+        setInvites(
+          all.filter(
+            ({ answer, event }) =>
+              answer === "waiting" && new Date(event.end ?? event.start) > now,
+          ),
+        );
+      }, failed);
     }, failed);
   }, [person, mode]);
 
@@ -139,6 +154,7 @@ function useLoadedPlan() {
 
   return {
     plan,
+    invites,
     error,
     setError,
     refresh,

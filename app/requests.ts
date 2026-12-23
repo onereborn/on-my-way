@@ -6,8 +6,14 @@ export type SavedEvent = CalendarEvent & {
   end?: string;
   lat?: number;
   lng?: number;
+  sharedWith?: SharedWith;
+  // Only on events you were invited to: who by, and the id of their event.
+  host?: string;
+  hostEventId?: string;
 };
-export type NewEvent = Omit<SavedEvent, "id">;
+export type NewEvent = Omit<SavedEvent, "id" | "host" | "hostEventId">;
+// Which friends can see what an event is. The others only see that you're busy.
+export type SharedWith = "nobody" | "friends" | "selected";
 export type Place = { name: string; lat: number; lng: number };
 export type TravelMode = "walk" | "bike" | "drive";
 export type Trip = {
@@ -39,16 +45,35 @@ export type Person = {
 };
 export type People = Record<"friends" | "received" | "sent", Person[]>;
 
+export type Answer = "waiting" | "accepted" | "declined";
+export type Guest = Person & { answer: Answer };
+export type Invite = {
+  answer: Answer;
+  host: Person;
+  event: Pick<SavedEvent, "id" | "title" | "place" | "start" | "end">;
+};
+
+// An event in a friend's calendar. If they haven't shared it with you, the title is
+// "Busy" and there is no place.
+export type FriendsEvent = {
+  id: string;
+  title: string;
+  place?: string;
+  start: string;
+  end?: string;
+  shared: boolean;
+};
+
 export async function listEvents(): Promise<SavedEvent[]> {
   return (await call("GET", "/api/events")).json();
 }
 
-export async function addEvent(event: NewEvent) {
-  await call("POST", "/api/events", event);
+export async function addEvent(event: NewEvent): Promise<SavedEvent> {
+  return (await call("POST", "/api/events", event)).json();
 }
 
-export async function updateEvent(id: string, event: NewEvent) {
-  await call("PUT", `/api/events/${encodeURIComponent(id)}`, event);
+export async function updateEvent(id: string, event: NewEvent): Promise<SavedEvent> {
+  return (await call("PUT", `/api/events/${encodeURIComponent(id)}`, event)).json();
 }
 
 export async function deleteEvent(id: string) {
@@ -120,6 +145,53 @@ export async function acceptFriend(username: string) {
 // Also declines a request, or takes back one you sent.
 export async function removeFriend(username: string) {
   await call("DELETE", `/api/friends/${username}`);
+}
+
+export async function listFriendsEvents(username: string): Promise<FriendsEvent[]> {
+  return (await call("GET", `/api/people/${encodeURIComponent(username)}/events`)).json();
+}
+
+// The one group that every event shared with "selected" uses.
+export async function listSelectedFriends(): Promise<Person[]> {
+  return (await call("GET", "/api/me/selected-friends")).json();
+}
+
+export async function saveSelectedFriends(usernames: string[]) {
+  await call("PUT", "/api/me/selected-friends", { usernames });
+}
+
+// The invites you've been sent, including ones you've answered.
+export async function listInvites(): Promise<Invite[]> {
+  return (await call("GET", "/api/invites")).json();
+}
+
+// Puts the event in your calendar. The id is the one in the invite.
+export async function acceptInvite(eventId: string) {
+  await call("POST", `/api/invites/${encodeURIComponent(eventId)}/accept`);
+}
+
+// Works after accepting too, and takes the event out of your calendar.
+export async function declineInvite(eventId: string) {
+  await call("POST", `/api/invites/${encodeURIComponent(eventId)}/decline`);
+}
+
+// Only for events you made. Python doesn't show the list to the people invited yet.
+export async function listGuests(eventId: string): Promise<Guest[]> {
+  return (await call("GET", `/api/events/${encodeURIComponent(eventId)}/invites`)).json();
+}
+
+// Anyone already invited keeps their answer.
+export async function sendInvites(eventId: string, usernames: string[]) {
+  await call("POST", `/api/events/${encodeURIComponent(eventId)}/invites`, { usernames });
+}
+
+export async function takeBackInvite(eventId: string, username: string) {
+  try {
+    await call("DELETE", `/api/events/${encodeURIComponent(eventId)}/invites/${username}`);
+  } catch (error) {
+    // It's fine if the invite has already gone.
+    if (!(error instanceof RequestError && error.status === 404)) throw error;
+  }
 }
 
 // Python keeps you logged in with a cookie the browser looks after by itself.

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAccount } from "./account";
 import FriendList from "./FriendList";
+import InviteAnswer from "./InviteAnswer";
 import { usePlan } from "./PlanProvider";
 import ProfilePicture from "./ProfilePicture";
 import { applyTheme, useDark, useSettings } from "./settings";
@@ -100,7 +101,7 @@ export default function TopBar() {
           </>
         }
       >
-        <FriendList />
+        <FriendList onLeave={() => setOpen(undefined)} />
       </DropDown>
 
       <Link href="/profile" className="flex flex-col items-center text-sm">
@@ -201,6 +202,7 @@ function AlertList({ alerts }: { alerts: Alert[] }) {
             <li key={alert.key} className="border-l-4 border-mark pl-3 wrap-anywhere">
               <p>{alert.title}</p>
               <p className="text-sm text-quiet">{alert.detail}</p>
+              {alert.invite && <InviteAnswer invite={alert.invite} />}
             </li>
           ))}
         </ul>

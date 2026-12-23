@@ -1,14 +1,21 @@
-import { formatLength } from "./format";
+import { formatDate, formatLength } from "./format";
 import { usePlan } from "./PlanProvider";
+import type { Invite } from "./requests";
 import { seenAlerts } from "./saved";
 import { useFormatTime, useSettings } from "./settings";
 import { useNow } from "./useNow";
 
-export type Alert = { key: string; title: string; detail: string };
+export type Alert = {
+  key: string;
+  title: string;
+  detail: string;
+  invite?: Invite; // to answer from the bell
+};
 
-// What the bell shows: nearly time to leave, clashes found by Python, and friend requests.
+// What the bell shows: nearly time to leave, clashes found by Python, invites, and
+// friend requests.
 export function useAlerts() {
-  const { plan, leaveBy, travelMinutes } = usePlan();
+  const { plan, invites, leaveBy, travelMinutes } = usePlan();
   const { alertMinutes } = useSettings();
   const { keys: seen } = seenAlerts.useSaved();
   const formatTime = useFormatTime();
@@ -38,6 +45,15 @@ export function useAlerts() {
       key: `clash ${clash.firstId} ${clash.secondId} ${clash.message}`,
       title: "Clash",
       detail: clash.message,
+    });
+  }
+  for (const invite of invites) {
+    const { id, title, start } = invite.event;
+    alerts.push({
+      key: `invite ${id}`,
+      title: "Invite",
+      detail: `${invite.host.username} invited you to ${title}, ${formatDate(start)} at ${formatTime(start)}.`,
+      invite,
     });
   }
   for (const { username } of plan?.people.received ?? []) {

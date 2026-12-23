@@ -1,11 +1,13 @@
 "use client";
 
 import { useLayoutEffect, useState } from "react";
-import { deleteEvent, errorMessage, type SavedEvent } from "./requests";
+import { declineInvite, deleteEvent, errorMessage, type SavedEvent } from "./requests";
 import Box from "./Box";
 import DayPanel from "./DayPanel";
 import EventDialog from "./EventDialog";
 import { toDay } from "./format";
+import InviteDialog from "./InviteDialog";
+import InviteList from "./InviteList";
 import MonthGrid from "./MonthGrid";
 import NextUp from "./NextUp";
 import PersonRow from "./PersonRow";
@@ -16,6 +18,7 @@ import { useNow } from "./useNow";
 export default function Planner() {
   const {
     plan,
+    invites,
     error,
     setError,
     refresh,
@@ -34,19 +37,44 @@ export default function Planner() {
   } = usePlan();
   const [picked, setPicked] = useState<string>(); // a day, like "2027-01-08"
   const [form, setForm] = useState<SavedEvent | "new">();
+  const [inviting, setInviting] = useState<SavedEvent>(); // who else to invite to it
   const now = useNow();
 
-  // Next.js keeps this page as it was when another one opens. Close the form, so the
-  // next person to log in doesn't see what was typed in it.
-  useLayoutEffect(() => () => setForm(undefined), []);
+  // Close whichever window is open. This reloads even if they cancelled, as saving may
+  // have stopped halfway.
+  function closeWindow() {
+    setForm(undefined);
+    setInviting(undefined);
+    refresh();
+  }
 
-  async function remove(event: SavedEvent) {
-    if (!confirm(`Delete "${event.title}"?`)) return;
+  // Next.js keeps this page as it was when another one opens. Close the windows, so the
+  // next person to log in doesn't see what was typed in them.
+  useLayoutEffect(
+    () => () => {
+      setForm(undefined);
+      setInviting(undefined);
+    },
+    [],
+  );
+
+  async function run(change: () => Promise<void>) {
     try {
-      await deleteEvent(event.id);
+      await change();
       await refresh();
     } catch (reason) {
       setError(errorMessage(reason));
+    }
+  }
+
+  function remove(event: SavedEvent) {
+    if (confirm(`Delete "${event.title}"?`)) run(() => deleteEvent(event.id));
+  }
+
+  function notGoing({ title, host, hostEventId }: SavedEvent) {
+    if (!hostEventId) return;
+    if (confirm(`Tell ${host} you're not going to "${title}"? It leaves your calendar too.`)) {
+      run(() => declineInvite(hostEventId));
     }
   }
 
@@ -123,14 +151,19 @@ export default function Planner() {
               from={usualFrom}
               mode={mode}
               onEdit={setForm}
+              onInvite={setInviting}
               onDelete={remove}
+              onNotGoing={notGoing}
             />
           )}
-          {/* The backend has no invites yet, so this is always blank. */}
           <Box title="Invites">
-            <p className="mt-1 text-quiet">
-              No invites right now. New ones show up here.
-            </p>
+            {invites.length === 0 ? (
+              <p className="mt-1 text-quiet">
+                No invites right now. New ones show up here.
+              </p>
+            ) : (
+              <InviteList invites={invites} />
+            )}
           </Box>
           <Box title="Friends list">
             {plan?.people.friends.length === 0 && (
@@ -153,10 +186,10 @@ export default function Planner() {
         <EventDialog
           event={form === "new" ? undefined : form}
           day={picked ?? (now && toDay(now))}
-          onClose={() => setForm(undefined)}
-          onSaved={refresh}
+          onClose={closeWindow}
         />
       )}
+      {inviting && <InviteDialog event={inviting} onClose={closeWindow} />}
     </>
   );
 }

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { formatDate, toDay } from "./format";
-import type { SavedEvent } from "./requests";
 import { useSettings } from "./settings";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -14,11 +13,11 @@ export default function MonthGrid({
   onPick,
   onAdd,
 }: {
-  events: SavedEvent[];
+  events: { title: string; start: string }[];
   today: Date;
   picked: string; // a day, like "2027-01-08"
   onPick: (day: string) => void;
-  onAdd: () => void;
+  onAdd?: () => void; // missing on a friend's calendar
 }) {
   // Months away from this one: 0 is this month, 1 is next month.
   const [offset, setOffset] = useState(0);
@@ -42,9 +41,11 @@ export default function MonthGrid({
         <Arrow label="Next month" onClick={() => setOffset(offset + 1)}>
           <path d="M9 5l7 7-7 7" />
         </Arrow>
-        <button onClick={onAdd} className="h-12 shrink-0 bg-ink px-5.5 whitespace-nowrap text-paper max-md:mt-2 max-md:w-full md:ml-3">
-          Add event
-        </button>
+        {onAdd && (
+          <button onClick={onAdd} className="h-12 shrink-0 bg-ink px-5.5 whitespace-nowrap text-paper max-md:mt-2 max-md:w-full md:ml-3">
+            Add event
+          </button>
+        )}
       </div>
 
       <div aria-hidden="true" className="mt-3.5 grid grid-cols-7 text-sm text-quiet">
