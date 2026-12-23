@@ -5,4 +5,7 @@ export type CalendarEvent = {
   start: string; // like "2027-01-08T09:00"
   travelMinutes: number;
   readyMinutes: number;
+  end?: string;
+  lat?: number;
+  lng?: number;
 };
