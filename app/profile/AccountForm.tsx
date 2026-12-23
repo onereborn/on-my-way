@@ -39,7 +39,7 @@ export default function AccountForm({
     >
       {children}
       {error && <p role="alert">{error}</p>}
-      <button className="h-12 w-full bg-ink text-white">
+      <button className="h-12 w-full bg-ink text-paper">
         {sending ? "One moment..." : button}
       </button>
     </form>
@@ -54,7 +54,7 @@ export function Field({
   return (
     <label className="block">
       {label}
-      <input required className="block h-11 w-full border border-neutral-400 px-2" {...input} />
+      <input required className="block h-11 w-full border border-field px-2" {...input} />
       {hint && <span className="text-sm text-quiet">{hint}</span>}
     </label>
   );

@@ -98,7 +98,7 @@ export default function FriendList() {
                   type="button"
                   aria-label={`Accept ${person.username}`}
                   onClick={() => accept(person)}
-                  className="h-11 bg-ink text-white"
+                  className="h-11 bg-ink text-paper"
                 >
                   Accept
                 </button>
@@ -106,7 +106,7 @@ export default function FriendList() {
                   type="button"
                   aria-label={`Decline ${person.username}`}
                   onClick={() => remove(person)}
-                  className="h-11 border border-[#767676]"
+                  className="h-11 border border-edge"
                 >
                   Decline
                 </button>
@@ -137,9 +137,9 @@ export default function FriendList() {
               setName(change.target.value);
               clearSearch();
             }}
-            className="h-11 w-full min-w-0 border border-neutral-400 px-2"
+            className="h-11 w-full min-w-0 border border-field px-2"
           />
-          <button className="h-11 shrink-0 border border-[#767676] px-4">Search</button>
+          <button className="h-11 shrink-0 border border-edge px-4">Search</button>
         </div>
         {error && (
           <p role="alert" className="mt-2">
@@ -154,7 +154,7 @@ export default function FriendList() {
                   type="button"
                   aria-label={`Add ${found.username}`}
                   onClick={() => add(found)}
-                  className="h-11 bg-ink px-4 text-white"
+                  className="h-11 bg-ink px-4 text-paper"
                 >
                   Add
                 </button>
@@ -222,7 +222,7 @@ function RedButton({
       type="button"
       aria-label={`${label} ${person.username}`}
       onClick={onClick}
-      className="h-11 text-[#a3171b]"
+      className="h-11 text-danger"
     >
       {label}
     </button>

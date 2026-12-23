@@ -7,7 +7,14 @@ import Dialog from "./Dialog";
 import PlaceSearch from "./PlaceSearch";
 import { usePlan } from "./PlanProvider";
 import { errorMessage, type Place } from "./requests";
-import { themes, travelModes, useSettings, type AccountSettings } from "./settings";
+import {
+  looks,
+  saveSettings,
+  themes,
+  travelModes,
+  useSettings,
+  type AccountSettings,
+} from "./settings";
 
 // Every change is used and saved straight away, so there is no Save button.
 export default function SettingsDialog({ onClose }: { onClose: () => void }) {
@@ -62,6 +69,12 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
               />
             ))}
           </div>
+          <Setting
+            label="Light or dark"
+            options={looks}
+            value={settings.look}
+            onChange={(look) => saveSettings({ look })}
+          />
         </Section>
 
         <Section title="Getting there">
@@ -137,10 +150,10 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         )}
         <p className="text-sm text-quiet">
           {account
-            ? "Saved to your account, so it's the same on every device you log in on."
+            ? "Saved to your account, so it's the same on every device you log in on. Light or dark is only for this device."
             : "Changes are saved on this device."}
         </p>
-        <button type="button" onClick={() => dialog.current?.close()} className="h-12 w-full bg-ink text-white">
+        <button type="button" onClick={() => dialog.current?.close()} className="h-12 w-full bg-ink text-paper">
           Done
         </button>
       </div>
@@ -159,7 +172,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Setting<T extends string | number>(props: {
   label: string;
-  options: { value: T; label: string }[];
+  options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
 }) {

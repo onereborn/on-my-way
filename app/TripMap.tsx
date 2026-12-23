@@ -7,7 +7,7 @@ import Choices from "./Choices";
 import { formatDistance, formatLength } from "./format";
 import PlaceSearch from "./PlaceSearch";
 import { errorMessage, type Place, type SavedEvent, type TravelMode } from "./requests";
-import { travelModes, useSettings } from "./settings";
+import { travelModes, useDark, useSettings } from "./settings";
 import type { useTrip } from "./useTrip";
 
 const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false });
@@ -33,6 +33,7 @@ export default function TripMap({
   onEdit: (event: SavedEvent) => void;
 }) {
   const { distance, theme } = useSettings();
+  const dark = useDark();
   const [typed, setTyped] = useState<string>(); // a starting place not picked yet
   const [locating, setLocating] = useState(false);
   const [fromError, setFromError] = useState<string>();
@@ -113,7 +114,7 @@ export default function TripMap({
           <button
             type="button"
             onClick={() => !locating && locate()}
-            className="h-11 border border-[#767676] px-4 whitespace-nowrap max-md:w-full"
+            className="h-11 border border-edge px-4 whitespace-nowrap max-md:w-full"
           >
             {locating ? "Finding you..." : "Use my location"}
           </button>
@@ -160,10 +161,10 @@ export default function TripMap({
         </div>
       </div>
 
-      <div className="relative min-h-80 flex-1 bg-[#e6e6e2]">
+      <div className="relative min-h-80 flex-1 bg-[#e6e6e2] dark:bg-[#232323]">
         <div className="absolute inset-0">
-          {/* The key draws the map again in the new colour. */}
-          <LeafletMap key={theme} start={from} end={end} line={way.trip?.line} />
+          {/* The key draws the map again in the new colours. */}
+          <LeafletMap key={`${theme} ${dark}`} start={from} end={end} line={way.trip?.line} />
         </div>
       </div>
     </section>

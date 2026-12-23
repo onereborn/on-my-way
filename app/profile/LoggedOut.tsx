@@ -34,7 +34,7 @@ export default function LoggedOut({ onLoggedIn }: { onLoggedIn: (user: User) => 
         width={343}
         height={598}
         loading="eager"
-        className="mx-auto h-40 w-auto"
+        className="mx-auto h-40 w-auto dark:invert"
       />
       <h1 className="sr-only">Profile</h1>
 

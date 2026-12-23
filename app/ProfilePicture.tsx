@@ -15,7 +15,7 @@ export default function ProfilePicture({
     <span
       aria-hidden="true"
       style={{ backgroundColor: picture?.colour }}
-      className={`flex shrink-0 items-center justify-center rounded-full bg-neutral-200 leading-none ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-full bg-soft leading-none ${className}`}
     >
       {picture?.emoji ?? username.charAt(0).toUpperCase()}
     </span>

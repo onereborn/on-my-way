@@ -13,8 +13,8 @@ const pin = L.divIcon({
   iconSize: [30, 40],
   iconAnchor: [15, 40],
   html: `<svg viewBox="0 0 24 32" class="h-10 w-7.5">
-    <path d="M12 0a12 12 0 0 0-12 12c0 7 8 13 12 20 4-7 12-13 12-20A12 12 0 0 0 12 0z" class="fill-accent" />
-    <path d="M12 6v7h5" class="fill-none stroke-white" stroke-width="2.5" />
+    <path d="M12 0a12 12 0 0 0-12 12c0 7 8 13 12 20 4-7 12-13 12-20A12 12 0 0 0 12 0z" class="fill-mark" />
+    <path d="M12 6v7h5" class="fill-none stroke-paper" stroke-width="2.5" />
   </svg>`,
 });
 
@@ -48,8 +48,9 @@ export default function LeafletMap({
     made.attributionControl.setPrefix(false);
     made.setView([25, 0], 2);
     if (canDrawStyle()) {
-      const blue = getComputedStyle(box.current).getPropertyValue("--color-accent").trim();
-      maplibreGL({ style: mapStyle(blue) }).addTo(made);
+      const accent = getComputedStyle(box.current).getPropertyValue("--color-accent").trim();
+      const dark = box.current.closest("[data-dark]") !== null;
+      maplibreGL({ style: mapStyle(accent, dark) }).addTo(made);
     } else {
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution:
@@ -66,6 +67,8 @@ export default function LeafletMap({
     return () => {
       resize.disconnect();
       made.remove();
+      // Leaflet ends a zoom on a timer, which fails once the map has gone.
+      (made as L.Map & { _animatingZoom?: boolean })._animatingZoom = false;
       map.current = null;
     };
   }, []);
@@ -74,7 +77,7 @@ export default function LeafletMap({
     if (!map.current) return;
     const drawn = L.featureGroup().addTo(map.current);
     if (line) {
-      L.polyline(line, { className: "stroke-accent", weight: 5, interactive: false }).addTo(drawn);
+      L.polyline(line, { className: "stroke-mark", weight: 5, interactive: false }).addTo(drawn);
     }
     if (start) L.marker([start.lat, start.lng], { icon: dot, interactive: false }).addTo(drawn);
     if (end) {
@@ -101,7 +104,7 @@ export default function LeafletMap({
   }, [start, end, line]);
 
   // "isolate" keeps Leaflet's layers under the search matches.
-  return <div ref={box} aria-label="Map" role="region" className="isolate size-full bg-[#f3f3f1]! font-sans!" />;
+  return <div ref={box} aria-label="Map" role="region" className="isolate size-full bg-[#f3f3f1]! dark:bg-[#232323]! font-sans!" />;
 }
 
 // MapLibre needs WebGL, which a few devices have turned off. They get the plain map.

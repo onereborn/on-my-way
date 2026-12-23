@@ -30,9 +30,10 @@ export default function MonthGrid({
 
   return (
     <>
-      {/* On a phone, Add event gets its own full-width row. */}
+      {/* The month is pushed left, so the arrows stay put however long its name is.
+          On a phone, Add event gets its own full-width row. */}
       <div className="flex items-center max-md:flex-wrap">
-        <h2 className="text-[1.625rem]/8 max-md:mr-auto">
+        <h2 className="mr-auto text-[1.625rem]/8">
           {first.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
         </h2>
         <Arrow label="Previous month" onClick={() => setOffset(offset - 1)}>
@@ -41,7 +42,7 @@ export default function MonthGrid({
         <Arrow label="Next month" onClick={() => setOffset(offset + 1)}>
           <path d="M9 5l7 7-7 7" />
         </Arrow>
-        <button onClick={onAdd} className="ml-auto h-12 shrink-0 bg-ink px-5.5 whitespace-nowrap text-white max-md:mt-2 max-md:w-full">
+        <button onClick={onAdd} className="h-12 shrink-0 bg-ink px-5.5 whitespace-nowrap text-paper max-md:mt-2 max-md:w-full md:ml-3">
           Add event
         </button>
       </div>
@@ -77,15 +78,15 @@ export default function MonthGrid({
                 className={[
                   "relative flex h-12 w-full cursor-pointer items-center justify-center border-2 text-lg",
                   "md:h-23.5 md:items-start md:justify-start md:px-1.5 md:pt-1.5",
-                  day === picked ? "border-accent" : "border-transparent",
-                  titles.length ? "bg-neutral-200" : "",
-                  day < toDay(today) ? "text-[#6b6b6b]" : "",
+                  day === picked ? "border-mark" : "border-transparent",
+                  titles.length ? "bg-soft" : "",
+                  day < toDay(today) ? "text-past" : "",
                 ].join(" ")}
               >
                 {index + 1}
                 {/* Under the number, and placed so the number doesn't move. */}
                 {titles.length > 0 && (
-                  <span className="absolute bottom-0.5 left-1/2 size-2 -translate-x-1/2 rounded-full bg-accent md:top-9 md:left-2 md:translate-x-0" />
+                  <span className="absolute bottom-0.5 left-1/2 size-2 -translate-x-1/2 rounded-full bg-mark md:top-9 md:left-2 md:translate-x-0" />
                 )}
               </button>
             </li>
@@ -106,7 +107,7 @@ function Arrow({
   children: React.ReactNode;
 }) {
   return (
-    <button aria-label={label} onClick={onClick} className="ml-1 p-3 first-of-type:ml-5.5">
+    <button aria-label={label} onClick={onClick} className="p-3 md:ml-1 md:first-of-type:ml-5.5">
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"

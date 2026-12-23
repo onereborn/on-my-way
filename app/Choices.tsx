@@ -7,7 +7,7 @@ export default function Choices<T extends string | number>({
   className = "",
 }: {
   label: string;
-  options: { value: T; label: string }[];
+  options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
   className?: string;
@@ -20,8 +20,8 @@ export default function Choices<T extends string | number>({
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className={`-ml-px h-11 border border-[#767676] px-4 first:ml-0 ${
-            option.value === value ? "bg-ink text-white" : ""
+          className={`-ml-px h-11 border border-edge px-4 first:ml-0 ${
+            option.value === value ? "bg-ink text-paper" : ""
           }`}
         >
           {option.label}

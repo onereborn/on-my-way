@@ -13,7 +13,7 @@ import {
 } from "./requests";
 import TravelTime from "./TravelTime";
 
-const field = "block h-11 w-full border border-neutral-400 px-2";
+const field = "block h-11 w-full border border-field px-2";
 
 export default function EventForm({
   event,
@@ -155,10 +155,10 @@ export default function EventForm({
           {error}
         </p>
       )}
-      <button disabled={saving} className="h-12 bg-ink text-white">
+      <button disabled={saving} className="h-12 bg-ink text-paper">
         {saving ? "Saving..." : "Save event"}
       </button>
-      <button type="button" onClick={onCancel} className="h-12 border border-[#767676]">
+      <button type="button" onClick={onCancel} className="h-12 border border-edge">
         Cancel
       </button>
     </form>

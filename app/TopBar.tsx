@@ -2,12 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAccount } from "./account";
 import FriendList from "./FriendList";
 import { usePlan } from "./PlanProvider";
 import ProfilePicture from "./ProfilePicture";
-import { applyTheme, useSettings } from "./settings";
+import { applyTheme, useDark, useSettings } from "./settings";
 import SettingsDialog from "./SettingsDialog";
 import { useAlerts, type Alert } from "./useAlerts";
 
@@ -20,10 +20,12 @@ export default function TopBar() {
   const bar = useRef<HTMLElement>(null);
   const { alerts, unseen, markSeen } = useAlerts();
   const { theme } = useSettings();
+  const dark = useDark();
   const { plan } = usePlan();
   const picture = useAccount()?.picture;
 
-  useEffect(applyTheme, [theme]); // for when another tab changes it
+  // For when another tab changes it. It has to be before the map is drawn again.
+  useLayoutEffect(applyTheme, [theme, dark]);
 
   // Alerts count as seen while the list is open.
   useEffect(() => {
@@ -59,7 +61,7 @@ export default function TopBar() {
   return (
     <header
       ref={bar}
-      className="relative z-20 flex h-[9dvh] min-h-16 shrink-0 items-center gap-3 border-b border-neutral-400 px-4 sm:gap-6"
+      className="relative z-20 flex h-[9dvh] min-h-16 shrink-0 items-center gap-3 border-b border-field px-4 sm:gap-6"
     >
       {/* The link alone does nothing when you're already on the main page. */}
       <Link href="/" onClick={() => window.scrollTo(0, 0)} className="mr-auto min-w-0">
@@ -69,7 +71,7 @@ export default function TopBar() {
           width={884}
           height={246}
           loading="eager"
-          className="h-8 w-auto min-w-0 object-contain object-left md:h-11"
+          className="h-8 w-auto min-w-0 object-contain object-left md:h-11 dark:invert"
         />
       </Link>
 
@@ -120,7 +122,7 @@ export default function TopBar() {
             setOpen(undefined);
             setSettingsOpen(true);
           }}
-          className="-m-2 block w-[calc(100%+1rem)] p-2 text-left text-lg hover:bg-neutral-200"
+          className="-m-2 block w-[calc(100%+1rem)] p-2 text-left text-lg hover:bg-soft"
         >
           Settings
         </button>
@@ -158,12 +160,12 @@ function DropDown({
       >
         <Icon open={open}>{icon}</Icon>
         {fresh > 0 && (
-          <span className="absolute top-0.5 left-1/2 ml-1 size-3 rounded-full border-2 border-white bg-accent" />
+          <span className="absolute top-0.5 left-1/2 ml-1 size-3 rounded-full border-2 border-paper bg-mark" />
         )}
         {name}
       </button>
       {open && (
-        <div className="absolute inset-x-4 top-full mt-2 max-h-[80dvh] overflow-y-auto border border-neutral-400 bg-white p-4 shadow-lg sm:right-0 sm:left-auto sm:w-80">
+        <div className="absolute inset-x-4 top-full mt-2 max-h-[80dvh] overflow-y-auto border border-field bg-paper p-4 shadow-lg sm:right-0 sm:left-auto sm:w-80">
           {children}
         </div>
       )}
@@ -173,7 +175,7 @@ function DropDown({
 
 function Icon({ open = false, children }: { open?: boolean; children: React.ReactNode }) {
   return (
-    <span className={`border border-transparent p-1 ${open ? "bg-neutral-200" : ""}`}>
+    <span className={`border border-transparent p-1 ${open ? "bg-soft" : ""}`}>
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"
@@ -196,7 +198,7 @@ function AlertList({ alerts }: { alerts: Alert[] }) {
       {alerts.length > 0 && (
         <ul className="mt-2 space-y-3">
           {alerts.map((alert) => (
-            <li key={alert.key} className="border-l-4 border-accent pl-3 wrap-anywhere">
+            <li key={alert.key} className="border-l-4 border-mark pl-3 wrap-anywhere">
               <p>{alert.title}</p>
               <p className="text-sm text-quiet">{alert.detail}</p>
             </li>
