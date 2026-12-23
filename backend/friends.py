@@ -15,6 +15,10 @@ class FriendRequest(BaseModel):
     username: str = Field(min_length=1, max_length=20)
 
 
+class SelectedFriends(BaseModel):
+    usernames: list[str] = Field(max_length=500)
+
+
 # ---------- Database ----------
 
 def create_table():
@@ -34,6 +38,16 @@ def create_table():
             """
             CREATE UNIQUE INDEX IF NOT EXISTS onePerPair
             ON friendships (min(fromId, toId), max(fromId, toId))
+            """
+        )
+        # The friends someone has picked to see their "selected friends" events.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS selectedFriends (
+                userId TEXT NOT NULL,
+                friendId TEXT NOT NULL,
+                PRIMARY KEY (userId, friendId)
+            )
             """
         )
 
@@ -75,6 +89,18 @@ def accept_request(db: sqlite3.Connection, from_id: str, to_id: str) -> bool:
         (from_id, to_id),
     ).rowcount
     return accepted == 1
+
+
+def list_selected(db: sqlite3.Connection, user_id: str) -> list[dict]:
+    rows = db.execute(
+        """
+        SELECT users.* FROM selectedFriends JOIN users ON users.id = selectedFriends.friendId
+        WHERE selectedFriends.userId = ?
+        ORDER BY users.username
+        """,
+        (user_id,),
+    ).fetchall()
+    return [to_person(row, "friends") for row in rows]
 
 
 def verified_user(user: CurrentUser) -> dict:
@@ -164,5 +190,37 @@ def remove_friend(username: str, user: CurrentUser):
             """,
             (user["id"], person["id"], person["id"], user["id"]),
         ).rowcount
+        # If they become friends again later, they have to be picked again.
+        db.execute(
+            """
+            DELETE FROM selectedFriends
+            WHERE (userId = ? AND friendId = ?) OR (userId = ? AND friendId = ?)
+            """,
+            (user["id"], person["id"], person["id"], user["id"]),
+        )
     if not removed:
         raise HTTPException(status_code=404, detail="They aren't in your friends or requests")
+
+
+@router.get("/api/me/selected-friends")
+def get_selected(user: CurrentUser):
+    with closing(connect()) as db:
+        return list_selected(db, user["id"])
+
+
+# Swaps the whole group for this one. It's used until they change it again.
+@router.put("/api/me/selected-friends")
+def set_selected(selected: SelectedFriends, user: CurrentUser):
+    with closing(connect()) as db, db:
+        ids = set()
+        for username in selected.usernames:
+            person = find_person(db, username)
+            if get_status(db, user["id"], person["id"]) != "friends":
+                raise HTTPException(status_code=400, detail=f"{username} isn't your friend")
+            ids.add(person["id"])
+        db.execute("DELETE FROM selectedFriends WHERE userId = ?", (user["id"],))
+        db.executemany(
+            "INSERT INTO selectedFriends (userId, friendId) VALUES (?, ?)",
+            [(user["id"], friend_id) for friend_id in ids],
+        )
+        return list_selected(db, user["id"])

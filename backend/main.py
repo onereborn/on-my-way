@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_v
 from accounts import CurrentUser
 from accounts import router as accounts_router
 from database import connect
+from friends import find_person, get_status
 from friends import router as friends_router
 from places import router as places_router
 from routes import get_route
@@ -22,6 +23,7 @@ app.include_router(places_router)
 app.include_router(routes_router)
 
 TravelMode = Literal["walk", "bike", "drive"]
+SharedWith = Literal["nobody", "friends", "selected"]
 
 
 # ---------- What an event looks like ----------
@@ -55,6 +57,8 @@ class NewEvent(EventDetails):
     place: Name
     travelMinutes: int = Field(default=0, ge=0, le=10080)  # Up to a week.
     readyMinutes: int = Field(default=0, ge=0, le=10080)
+    # Who can see what it is. Leave it out to keep an event as it was.
+    sharedWith: SharedWith | None = None
 
     @model_validator(mode="after")
     def check_year(self):
@@ -103,7 +107,8 @@ def create_table():
                 lat REAL,
                 lng REAL,
                 seriesId TEXT,
-                userId TEXT
+                userId TEXT,
+                sharedWith TEXT NOT NULL DEFAULT 'nobody'
             )
             """
         )
@@ -114,6 +119,7 @@ def create_table():
             ("lng", "REAL"),
             ("seriesId", "TEXT"),
             ("userId", "TEXT"),  # Whose event it is.
+            ("sharedWith", "TEXT NOT NULL DEFAULT 'nobody'"),
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
@@ -126,6 +132,17 @@ def to_event(row: sqlite3.Row) -> dict:
         for name, value in dict(row).items()
         if name != "userId" and value is not None
     }
+
+
+def to_friends_event(row: sqlite3.Row) -> dict:
+    # What a friend sees. They always see when you're busy, but only see what it is if
+    # you've shared it. Never add travel times here, as they give away where you live.
+    event = {"id": row["id"], "title": "Busy", "start": row["start"], "shared": False}
+    if row["end"] is not None:
+        event["end"] = row["end"]
+    if row["shared"]:
+        event |= {"title": row["title"], "place": row["place"], "shared": True}
+    return event
 
 
 create_table()
@@ -247,6 +264,7 @@ def add_event(event: AddEvent, user: CurrentUser):
                 event.lng,
                 series_id,
                 user["id"],
+                event.sharedWith or "nobody",
             )
         )
 
@@ -255,13 +273,39 @@ def add_event(event: AddEvent, user: CurrentUser):
             """
             INSERT INTO events
                 (id, title, place, start, "end", travelMinutes, readyMinutes,
-                lat, lng, seriesId, userId)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                lat, lng, seriesId, userId, sharedWith)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             rows,
         )
         row = db.execute("SELECT * FROM events WHERE id = ?", (first_id,)).fetchone()
     return to_event(row)
+
+
+# A friend's calendar. Events they haven't shared with you only say "Busy".
+@app.get("/api/people/{username}/events")
+def list_friends_events(username: str, user: CurrentUser):
+    with closing(connect()) as db:
+        person = find_person(db, username)
+        status = get_status(db, user["id"], person["id"])
+        if status not in ("friends", "you"):
+            raise HTTPException(
+                status_code=403, detail="You can only see the calendars of your friends"
+            )
+        rows = db.execute(
+            """
+            SELECT id, title, place, start, "end",
+                userId = :me OR sharedWith = 'friends' OR (
+                    sharedWith = 'selected' AND EXISTS (
+                        SELECT 1 FROM selectedFriends
+                        WHERE selectedFriends.userId = events.userId AND friendId = :me
+                    )
+                ) AS shared
+            FROM events WHERE userId = :them ORDER BY start
+            """,
+            {"me": user["id"], "them": person["id"]},
+        ).fetchall()
+    return [to_friends_event(row) for row in rows]
 
 
 @app.delete("/api/events/{event_id}", status_code=204)
@@ -313,7 +357,8 @@ def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
             """
             UPDATE events
             SET title = ?, place = ?, start = ?, "end" = ?,
-                travelMinutes = ?, readyMinutes = ?, lat = ?, lng = ?
+                travelMinutes = ?, readyMinutes = ?, lat = ?, lng = ?,
+                sharedWith = COALESCE(?, sharedWith)
             WHERE id = ? AND userId = ?
             """,
             (
@@ -325,6 +370,7 @@ def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
                 event.readyMinutes,
                 event.lat,
                 event.lng,
+                event.sharedWith,
                 event_id,
                 user["id"],
             ),
