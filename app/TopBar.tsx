@@ -3,7 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useAccount } from "./account";
 import { usePlan } from "./PlanProvider";
+import ProfilePicture from "./ProfilePicture";
 import { applyTheme, useSettings } from "./settings";
 import SettingsDialog from "./SettingsDialog";
 import { useAlerts, type Alert } from "./useAlerts";
@@ -17,6 +19,7 @@ export default function TopBar() {
   const bar = useRef<HTMLElement>(null);
   const { alerts, unseen, markSeen } = useAlerts();
   const { theme } = useSettings();
+  const picture = useAccount()?.picture;
 
   useEffect(applyTheme, [theme]); // for when another tab changes it
 
@@ -96,10 +99,14 @@ export default function TopBar() {
       </DropDown>
 
       <Link href="/profile" className="flex flex-col items-center text-sm">
-        <Icon>
-          <circle cx="12" cy="7" r="3" />
-          <path d="M6 20c0-5 2-8 6-8s6 3 6 8" />
-        </Icon>
+        {picture ? (
+          <ProfilePicture picture={picture} className="m-px size-8 text-lg" />
+        ) : (
+          <Icon>
+            <circle cx="12" cy="7" r="3" />
+            <path d="M6 20c0-5 2-8 6-8s6 3 6 8" />
+          </Icon>
+        )}
         Profile
       </Link>
 

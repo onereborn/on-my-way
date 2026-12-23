@@ -17,12 +17,15 @@ export type Trip = {
 };
 export type Clash = { firstId: string; secondId: string; message: string };
 
+export type Picture = { emoji: string; colour: string }; // the colour is like "#1d3fd8"
+
 export type User = {
   id: string;
   username: string;
   email: string;
   verified?: boolean; // whether they typed in the code we emailed them
   home?: Place | null; // where their trips usually start
+  picture?: Picture | null; // null until they choose one
 };
 
 export async function listEvents(): Promise<SavedEvent[]> {
@@ -72,9 +75,13 @@ export async function getMe(): Promise<User | null> {
   try {
     return await (await call("GET", "/api/me")).json();
   } catch (error) {
-    if (error instanceof RequestError && error.status === 401) return null; // logged out
+    if (isLoggedOut(error)) return null;
     throw error;
   }
+}
+
+export function isLoggedOut(error: unknown) {
+  return error instanceof RequestError && error.status === 401;
 }
 
 export async function signUp(account: {
@@ -113,6 +120,10 @@ export async function removeHome() {
   await call("DELETE", "/api/me/home");
 }
 
+export async function savePicture(picture: Picture): Promise<User> {
+  return (await call("PUT", "/api/me/picture", picture)).json();
+}
+
 // Logs them in as well.
 export async function resetPassword(reset: {
   email: string;
@@ -138,6 +149,7 @@ export function errorMessage(error: unknown) {
 async function call(method: string, path: string, body?: unknown) {
   const response = await fetch(path, {
     method,
+    cache: "no-store", // the browser must not keep one person's events for the next
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   }).catch(() => null);
