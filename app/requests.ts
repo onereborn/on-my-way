@@ -1,7 +1,11 @@
 import type { CalendarEvent } from "./types";
 
 // What the Python backend accepts and returns (see backend/main.py).
-export type SavedEvent = CalendarEvent & { end?: string };
+export type SavedEvent = CalendarEvent & {
+  end?: string;
+  lat?: number;
+  lng?: number;
+};
 export type NewEvent = Omit<SavedEvent, "id">;
 export type Clash = { firstId: string; secondId: string; message: string };
 
@@ -11,6 +15,10 @@ export async function listEvents(): Promise<SavedEvent[]> {
 
 export async function addEvent(event: NewEvent) {
   await call("POST", "/api/events", event);
+}
+
+export async function updateEvent(id: string, event: NewEvent) {
+  await call("PUT", `/api/events/${encodeURIComponent(id)}`, event);
 }
 
 export async function deleteEvent(id: string) {

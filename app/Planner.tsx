@@ -11,15 +11,14 @@ import {
   type SavedEvent,
 } from "./requests";
 import Box from "./Box";
-import Clock from "./Clock";
-import EventForm from "./EventForm";
-import { formatDate, formatTime } from "./format";
+import DayPanel from "./DayPanel";
+import EventDialog from "./EventDialog";
+import { toDay } from "./format";
 import MonthGrid from "./MonthGrid";
-
-const line = "border-neutral-400";
+import NextUp from "./NextUp";
+import { useNow } from "./useNow";
 
 type Plan = {
-  now: Date;
   events: SavedEvent[];
   clashes: Clash[];
   next?: SavedEvent;
@@ -34,12 +33,15 @@ async function loadPlan(): Promise<Plan> {
     getClashes(events),
     next && getLeaveBy(next),
   ]);
-  return { now, events, clashes, next, leaveBy };
+  return { events, clashes, next, leaveBy };
 }
 
 export default function Planner() {
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState<string>();
+  const [picked, setPicked] = useState<string>(); // a day, like "2027-01-08"
+  const [form, setForm] = useState<SavedEvent | "new">();
+  const now = useNow();
 
   const refresh = useCallback(
     () =>
@@ -70,89 +72,88 @@ export default function Planner() {
     }
   }
 
-  const next = plan?.next;
-  const leaveBy = plan?.leaveBy;
+  // Until a day is picked, show the next event's day, or today.
+  const day = picked ?? plan?.next?.start.slice(0, 10) ?? (now && toDay(now));
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className={`flex w-[63%] flex-col border-r ${line}`}>
-        <Box title="Friends list" className={`h-[31%] shrink-0 border-b ${line}`} />
-        <Box title="Calendar" className="flex-1">
-          {error && (
-            <p role="alert" className={`mt-2 border p-2 ${line}`}>
-              {error}{" "}
-              <button onClick={refresh} className="underline">
-                Try again
-              </button>
-            </p>
-          )}
-          {!plan && !error && <p className="mt-2">Loading...</p>}
-          {plan && (
-            <>
-              {plan.clashes.map((clash) => (
-                <p
-                  key={`${clash.firstId} ${clash.secondId}`}
-                  className={`mt-2 border p-2 ${line}`}
-                >
-                  Clash: {clash.message}
-                </p>
-              ))}
-              <MonthGrid events={plan.events} today={plan.now} />
-              <details className="mt-4">
-                <summary>Add event</summary>
-                <EventForm onAdded={refresh} />
-              </details>
-              <ul className="mt-4">
-                {plan.events.map((event) => (
-                  <li
-                    key={event.id}
-                    className={`flex items-start justify-between gap-2 border-t py-2 ${line}`}
-                  >
-                    <div>
-                      <p>{event.title}</p>
-                      <p>
-                        {formatDate(event.start)}, {formatTime(event.start)}
-                      </p>
-                    </div>
-                    <button
-                      aria-label={`Delete ${event.title}`}
-                      onClick={() => remove(event)}
-                      className="underline"
-                    >
-                      Delete
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Box>
+    <>
+      {error && (
+        <p role="alert" className="sticky top-0 z-10 border-b border-line bg-white p-4">
+          {error}{" "}
+          <button onClick={refresh} className="underline">
+            Try again
+          </button>
+        </p>
+      )}
+
+      <div className="flex min-h-[64dvh] flex-col md:flex-row">
+        <NextUp
+          loading={!plan && !error}
+          empty={plan !== undefined && !plan.next}
+          next={plan?.next}
+          leaveBy={plan?.leaveBy}
+        />
+        {/* Placeholder until the real map is built. */}
+        <section className="flex min-h-80 flex-1 items-center justify-center bg-[#e6e6e2]">
+          <h2 className="text-2xl/6">Map</h2>
+        </section>
       </div>
 
-      <div className="flex w-[37%] flex-col">
-        <Box title="Invites" className={`h-[31%] shrink-0 border-b ${line}`} />
-        <Box title="Next event" className={`flex-1 border-b ${line}`}>
-          {next && (
-            <>
-              <p className="mt-2 text-xl">{next.title}</p>
-              <p className="text-neutral-600">{next.place}</p>
-              {leaveBy && (
-                <p className="mt-4 text-2xl">
-                  Leave by{" "}
-                  <span className="whitespace-nowrap">{formatTime(leaveBy)}</span>
-                  {/* Leaving the day before, for events just after midnight. */}
-                  {leaveBy.slice(0, 10) !== next.start.slice(0, 10) &&
-                    ` on ${formatDate(leaveBy)}`}
-                </p>
-              )}
-              <p className="text-neutral-600">Starts {formatTime(next.start)}</p>
-              <p className="text-neutral-600">{formatDate(next.start)}</p>
-            </>
+      <div className="flex flex-1 flex-col md:flex-row">
+        <section
+          aria-label="Calendar"
+          className="border-line p-4 pt-7 max-md:border-b md:w-[64%] md:border-r lg:pr-12"
+        >
+          {plan?.clashes.map((clash) => (
+            <p
+              key={`${clash.firstId} ${clash.secondId}`}
+              className="mb-4 border border-line p-2"
+            >
+              Clash: {clash.message}
+            </p>
+          ))}
+          {now && day && (
+            <MonthGrid
+              events={plan?.events ?? []}
+              today={now}
+              picked={day}
+              onPick={setPicked}
+              onAdd={() => setForm("new")}
+            />
           )}
-          {plan && !next && <p className="mt-2">Nothing coming up</p>}
-        </Box>
-        <Clock />
+        </section>
+
+        <div className="md:w-[36%]">
+          {day && (
+            <DayPanel
+              day={day}
+              events={plan?.events.filter((event) => event.start.startsWith(day))}
+              onEdit={setForm}
+              onDelete={remove}
+            />
+          )}
+          {/* The backend has no friends or invites yet, so these are always blank. */}
+          <Box title="Invites">
+            <p className="mt-1 text-quiet">
+              No invites right now. New ones show up here.
+            </p>
+          </Box>
+          <Box title="Friends list">
+            <p className="mt-1 text-quiet">
+              Add a friend to start inviting them to events.
+            </p>
+          </Box>
+        </div>
       </div>
-    </div>
+
+      {form && (
+        <EventDialog
+          event={form === "new" ? undefined : form}
+          day={picked ?? (now && toDay(now))}
+          onClose={() => setForm(undefined)}
+          onSaved={refresh}
+        />
+      )}
+    </>
   );
 }

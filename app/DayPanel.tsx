@@ -1,0 +1,94 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { formatDate, formatTime } from "./format";
+import { getLeaveBy, type SavedEvent } from "./requests";
+
+// The events on the day picked in the calendar.
+export default function DayPanel({
+  day,
+  events,
+  onEdit,
+  onDelete,
+}: {
+  day: string; // like "2027-01-08"
+  events?: SavedEvent[]; // missing until they have loaded
+  onEdit: (event: SavedEvent) => void;
+  onDelete: (event: SavedEvent) => void;
+}) {
+  return (
+    <section className="border-b border-line px-4 py-6 md:pr-8 md:pl-10">
+      {/* The time stops the browser reading the day as UTC. */}
+      <h2 className="text-[1.625rem]/9">{formatDate(`${day}T00:00`)}</h2>
+      {events?.length === 0 && (
+        <p className="mt-2 text-quiet">No events on this day.</p>
+      )}
+      {events && events.length > 0 && (
+        <ul className="mt-2 space-y-6">
+          {events.map((event) => (
+            <DayEvent
+              key={event.id}
+              event={event}
+              onEdit={() => onEdit(event)}
+              onDelete={() => onDelete(event)}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DayEvent({
+  event,
+  onEdit,
+  onDelete,
+}: {
+  event: SavedEvent;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const [leaveBy, setLeaveBy] = useState<string>();
+
+  useEffect(() => {
+    let current = true;
+    getLeaveBy(event).then(
+      (time) => current && setLeaveBy(time),
+      () => current && setLeaveBy(undefined),
+    );
+    return () => {
+      current = false;
+    };
+  }, [event]);
+
+  return (
+    <li>
+      <div className="flex justify-between gap-4">
+        <div>
+          <h3 className="text-xl">{event.title}</h3>
+          <p className="text-quiet">{event.place}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-xl">{formatTime(event.start)}</p>
+          {leaveBy && <p className="text-accent">Leave by {formatTime(leaveBy)}</p>}
+        </div>
+      </div>
+      <div className="mt-4 flex gap-2">
+        <button
+          aria-label={`Edit ${event.title}`}
+          onClick={onEdit}
+          className="h-11.5 border border-[#767676] px-4.5"
+        >
+          Edit
+        </button>
+        <button
+          aria-label={`Delete ${event.title}`}
+          onClick={onDelete}
+          className="h-11.5 px-4.5 text-[#a3171b]"
+        >
+          Delete
+        </button>
+      </div>
+    </li>
+  );
+}

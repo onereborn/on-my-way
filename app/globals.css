@@ -8,6 +8,11 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  /* The one place to change the site's blue. */
+  --color-accent: #1d3fd8;
+  --color-ink: #111111;
+  --color-quiet: #595959;
+  --color-line: #bdbdbd;
   --font-sans: var(--font-crete-round);
   --font-mono: var(--font-geist-mono);
 }

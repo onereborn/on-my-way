@@ -11,6 +11,20 @@ export function formatDate(localTime: string | Date) {
     weekday: "short",
     month: "short",
     day: "numeric",
-    year: "numeric",
   });
+}
+
+// The day part of a local time, like "2027-01-08".
+export function toDay(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+export function formatLength(minutes: number) {
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  if (days) return `${days} ${days === 1 ? "day" : "days"} ${hours} h`;
+  if (hours) return `${hours} h ${minutes % 60} min`;
+  return `${minutes} min`;
 }
