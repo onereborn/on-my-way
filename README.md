@@ -2,7 +2,7 @@
 
 **A calendar that tells you when to leave, not just when things start.**
 
-![OnMyWay showing when to leave for a study group, the route on a map, and the trip to football practice after it](docs/screenshot.jpg)
+![OnMyWay showing when to leave for a study group, the route on a map, who's going, and the trip to football practice after it](docs/screenshot.jpg)
 
 We're students, and most days we're moving between classes, work, clubs and friends. It's easy to forget how long it takes to get from one to the next, and some people are late all the time because of it. OnMyWay is our way of helping them.
 
@@ -22,20 +22,27 @@ It also:
 
 - warns you if there isn't enough time to get from one event to the next
 - reminds you in the app when it's nearly time to go
-- lets you add friends by username and pick an emoji as your picture
+- lets you pick an emoji as your picture
 - has a dark mode
 - lets you change the colours, the clock, and km or miles, and keeps them the same on all your devices
+
+### With friends
+
+Add friends by username and invite them to your events. You can see who's going, and when someone says yes, the event goes in their calendar too.
+
+You can also open a friend's calendar to see when they're busy. For each of your own events, you choose who can see what it is: nobody, all your friends, or a group you pick. Your other friends just see "Busy", and people who aren't your friends can't see your calendar at all.
+
+![A friend's calendar, with one private event that only says "Busy"](docs/friend.jpg)
 
 ## What's next
 
 These work in the back end, and we're adding them to the website next:
 
-- inviting friends to an event
 - finding a time when everyone is free
-- choosing which friends can see each event
-- seeing a friend's calendar, where anything they haven't shared just says "Busy"
 - events that repeat every week
 - event types, like class, work and social
+- adding your class timetable from a calendar file
+- changing your account details, or deleting your account
 
 Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full list.
 
