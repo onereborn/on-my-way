@@ -8,7 +8,7 @@ We're making it for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), where t
 
 ## What it does
 
-- **Leave-by times:** see when to set off for your next event, with time to get ready included
+- **Leave-by times:** see when to set off for your next event
 - **Clash warnings:** find out when there isn't enough time to get from one event to another
 - **Calendar:** add events, see them on a month view, and delete them
 
