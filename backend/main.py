@@ -19,6 +19,7 @@ from my_account import router as my_account_router
 from places import router as places_router
 from routes import get_route
 from routes import router as routes_router
+from timetable import router as timetable_router
 
 app = FastAPI(title="OnMyWay")
 app.include_router(accounts_router)
@@ -28,6 +29,7 @@ app.include_router(invites_router)
 app.include_router(my_account_router)
 app.include_router(places_router)
 app.include_router(routes_router)
+app.include_router(timetable_router)
 
 TravelMode = Literal["walk", "bike", "drive"]
 SharedWith = Literal["nobody", "friends", "selected"]
@@ -119,7 +121,8 @@ def create_table():
                 userId TEXT,
                 sharedWith TEXT NOT NULL DEFAULT 'nobody',
                 type TEXT NOT NULL DEFAULT 'other',
-                hostEventId TEXT
+                hostEventId TEXT,
+                fileId TEXT
             )
             """
         )
@@ -133,6 +136,7 @@ def create_table():
             ("sharedWith", "TEXT NOT NULL DEFAULT 'nobody'"),
             ("type", "TEXT NOT NULL DEFAULT 'other'"),
             ("hostEventId", "TEXT"),  # The event this is a copy of, if you were invited to it.
+            ("fileId", "TEXT"),  # Only for events that came from a calendar file.
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
@@ -140,6 +144,12 @@ def create_table():
             """
             CREATE UNIQUE INDEX IF NOT EXISTS oneCopyEach
             ON events (hostEventId, userId) WHERE hostEventId IS NOT NULL
+            """
+        )
+        db.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS oneFromFile
+            ON events (userId, fileId) WHERE fileId IS NOT NULL
             """
         )
 
@@ -168,7 +178,7 @@ def to_event(row: sqlite3.Row) -> dict:
     return {
         name: value
         for name, value in dict(row).items()
-        if name != "userId" and value is not None
+        if name not in ("userId", "fileId") and value is not None
     }
 
 
