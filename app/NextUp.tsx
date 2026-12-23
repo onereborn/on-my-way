@@ -25,7 +25,7 @@ export default function NextUp({
   return (
     <section
       aria-label="Next event"
-      className="flex flex-col bg-accent px-4 pt-10 pb-12 text-white md:w-[30%] md:min-w-104"
+      className="flex flex-col bg-accent px-4 pt-6 pb-8 text-white md:w-[30%] md:min-w-104 md:pt-10 md:pb-12"
     >
       <div className="flex flex-wrap justify-between gap-x-6 text-lg">
         {next && now && (
@@ -40,7 +40,7 @@ export default function NextUp({
       {empty && <p className="mt-4 text-3xl">Nothing coming up</p>}
       {next && leaveBy && now && (
         <>
-          <h2 className="mt-4 text-[clamp(3.5rem,4.7vw,6rem)] leading-none">
+          <h2 className="mt-3 text-[clamp(3.5rem,4.7vw,6rem)] leading-none md:mt-4">
             Leave by <span className="block whitespace-nowrap">{formatTime(leaveBy)}</span>
           </h2>
           {/* Leaving the day before, for events just after midnight. */}
@@ -57,10 +57,10 @@ export default function NextUp({
 
 function Countdown({ now, leaveBy }: { now: Date; leaveBy: string }) {
   const minutes = Math.round((new Date(leaveBy).getTime() - now.getTime()) / MINUTE);
-  if (minutes <= 0) return <p className="mt-7 text-4xl">Leave now</p>;
+  if (minutes <= 0) return <p className="mt-5 text-4xl md:mt-7">Leave now</p>;
 
   return (
-    <div className="mt-7">
+    <div className="mt-5 md:mt-7">
       <p className="text-4xl">{formatLength(minutes)}</p>
       <p className="text-lg">until you leave</p>
     </div>
@@ -77,7 +77,7 @@ function Timeline({
   travelMinutes: number;
 }) {
   return (
-    <ol className="mt-auto flex pt-10">
+    <ol className="mt-auto flex pt-7 md:pt-10">
       {travelMinutes > 0 && (
         <Step
           time={formatTime(leaveBy)}

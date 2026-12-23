@@ -28,8 +28,9 @@ export default function MonthGrid({
 
   return (
     <>
-      <div className="flex items-center">
-        <h2 className="text-[1.625rem]/8">
+      {/* On a phone, Add event gets its own full-width row. */}
+      <div className="flex items-center max-md:flex-wrap">
+        <h2 className="text-[1.625rem]/8 max-md:mr-auto">
           {first.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
         </h2>
         <Arrow label="Previous month" onClick={() => setOffset(offset - 1)}>
@@ -38,14 +39,14 @@ export default function MonthGrid({
         <Arrow label="Next month" onClick={() => setOffset(offset + 1)}>
           <path d="M9 5l7 7-7 7" />
         </Arrow>
-        <button onClick={onAdd} className="ml-auto h-12 shrink-0 bg-ink px-5.5 whitespace-nowrap text-white">
+        <button onClick={onAdd} className="ml-auto h-12 shrink-0 bg-ink px-5.5 whitespace-nowrap text-white max-md:mt-2 max-md:w-full">
           Add event
         </button>
       </div>
 
       <div aria-hidden="true" className="mt-3.5 grid grid-cols-7 text-sm text-quiet">
         {weekdays.map((weekday) => (
-          <p key={weekday} className="px-2">
+          <p key={weekday} className="text-center md:px-2 md:text-left">
             {weekday}
           </p>
         ))}
@@ -68,7 +69,8 @@ export default function MonthGrid({
                 title={titles.join(", ") || undefined}
                 onClick={() => onPick(day)}
                 className={[
-                  "flex h-14 w-full cursor-pointer border-2 px-1.5 pt-1.5 text-lg md:h-23.5",
+                  "flex h-12 w-full cursor-pointer items-center justify-center border-2 text-lg",
+                  "md:h-23.5 md:items-start md:justify-start md:px-1.5 md:pt-1.5",
                   day === picked ? "border-accent" : "border-transparent",
                   titles.length ? "bg-neutral-200" : "",
                   day < toDay(today) ? "text-[#6b6b6b]" : "",

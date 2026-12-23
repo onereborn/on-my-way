@@ -117,7 +117,7 @@ export default function Planner() {
       <div className="flex flex-1 flex-col md:flex-row">
         <section
           aria-label="Calendar"
-          className="border-line p-4 pt-7 max-md:border-b md:w-[64%] md:border-r lg:pr-12"
+          className="border-line p-4 pt-5 max-md:border-b md:pt-7 md:w-[64%] md:border-r lg:pr-12"
         >
           {plan?.clashes.map((clash) => (
             <p

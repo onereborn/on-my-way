@@ -11,26 +11,16 @@ export default function Home() {
       <h1 className="sr-only">OnMyWay</h1>
 
       <header
-        className={`flex h-[9dvh] min-h-16 shrink-0 items-center gap-6 border-b px-4 ${line}`}
+        className={`flex h-[9dvh] min-h-16 shrink-0 items-center gap-3 border-b px-4 sm:gap-6 ${line}`}
       >
-        <div className="mr-auto flex h-13 min-w-0 items-center gap-3">
-          <Image
-            src="/logo.svg"
-            alt="OnMyWay logo"
-            width={368}
-            height={503}
-            loading="eager"
-            className="h-full w-auto"
-          />
-          <Image
-            src="/wordmark.svg"
-            alt="OMW"
-            width={756}
-            height={250}
-            loading="eager"
-            className="hidden h-1/2 w-auto min-w-0 object-contain md:block"
-          />
-        </div>
+        <Image
+          src="/logo.svg"
+          alt="OMW logo"
+          width={884}
+          height={246}
+          loading="eager"
+          className="mr-auto h-8 w-auto min-w-0 object-contain object-left md:h-11"
+        />
         <Icon label="Alerts">
           <path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z" />
           <path d="M10 20h4" />
