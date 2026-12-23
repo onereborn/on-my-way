@@ -28,7 +28,7 @@ It also:
 
 ### With friends
 
-Add friends by username and invite them to your events. You can see who's going, and when someone says yes, the event goes in their calendar too.
+Add friends by username and invite them to your events. Everyone who's invited can see who's going, and when someone says yes, the event goes in their calendar too.
 
 You can also open a friend's calendar to see when they're busy. For each of your own events, you choose who can see what it is: nobody, all your friends, or a group you pick. Your other friends just see "Busy", and people who aren't your friends can't see your calendar at all.
 
@@ -38,7 +38,10 @@ You can also open a friend's calendar to see when they're busy. For each of your
 
 These work in the back end, and we're adding them to the website next:
 
+- showing when you'll arrive and how far you've got, once you've left
+- picking another way to go, like when a road is blocked
 - finding a time when everyone is free
+- saving a group of friends, like your football team, to invite them all at once
 - events that repeat every week
 - event types, like class, work and social
 - adding your class timetable from a calendar file
