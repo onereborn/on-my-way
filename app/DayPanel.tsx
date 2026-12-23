@@ -3,8 +3,15 @@
 import { useEffect, useState } from "react";
 import { eventBefore } from "./dayOrder";
 import { formatDate, formatLength } from "./format";
-import { getLeaveBy, type Place, type SavedEvent, type TravelMode } from "./requests";
+import {
+  getLeaveBy,
+  type Answer,
+  type Place,
+  type SavedEvent,
+  type TravelMode,
+} from "./requests";
 import { useFormatTime, ways } from "./settings";
+import { answerNames, useGuests } from "./useGuests";
 import { usePlaceOf, useTrip } from "./useTrip";
 
 // The events on the day picked in the calendar.
@@ -16,7 +23,9 @@ export default function DayPanel({
   from,
   mode,
   onEdit,
+  onInvite,
   onDelete,
+  onNotGoing,
 }: {
   day: string; // like "2027-01-08"
   events?: SavedEvent[]; // on every day, and missing until they have loaded
@@ -25,7 +34,9 @@ export default function DayPanel({
   from?: Place;
   mode: TravelMode;
   onEdit: (event: SavedEvent) => void;
+  onInvite: (event: SavedEvent) => void;
   onDelete: (event: SavedEvent) => void;
+  onNotGoing: (event: SavedEvent) => void; // for events they were invited to
 }) {
   const events = allEvents?.filter((event) => event.start.startsWith(day));
 
@@ -47,9 +58,37 @@ export default function DayPanel({
               nextLeaveBy={nextLeaveBy}
               from={from}
               mode={mode}
-              onEdit={() => onEdit(event)}
-              onDelete={() => onDelete(event)}
-            />
+            >
+              {event.host ? (
+                <Action
+                  label="Not going"
+                  title={event.title}
+                  onClick={() => onNotGoing(event)}
+                  className="border border-edge"
+                />
+              ) : (
+                <>
+                  <Action
+                    label="Edit"
+                    title={event.title}
+                    onClick={() => onEdit(event)}
+                    className="border border-edge"
+                  />
+                  <Action
+                    label="Invite"
+                    title={event.title}
+                    onClick={() => onInvite(event)}
+                    className="border border-edge"
+                  />
+                  <Action
+                    label="Delete"
+                    title={event.title}
+                    onClick={() => onDelete(event)}
+                    className="text-danger"
+                  />
+                </>
+              )}
+            </DayEvent>
           ))}
         </ul>
       )}
@@ -64,8 +103,7 @@ function DayEvent({
   nextLeaveBy,
   from,
   mode,
-  onEdit,
-  onDelete,
+  children,
 }: {
   event: SavedEvent;
   before?: SavedEvent; // the one they'd come straight from
@@ -73,11 +111,11 @@ function DayEvent({
   nextLeaveBy?: string;
   from?: Place;
   mode: TravelMode;
-  onEdit: () => void;
-  onDelete: () => void;
+  children: React.ReactNode; // its buttons
 }) {
   const formatTime = useFormatTime();
   const [typedLeaveBy, setLeaveBy] = useState<string>();
+  const { guests = [] } = useGuests(event);
   const placeBefore = usePlaceOf(before);
   // The map has already found the way to the next event, so don't ask again.
   const { trip } = useTrip(isNext ? undefined : event, placeBefore ?? from, mode);
@@ -108,28 +146,44 @@ function DayEvent({
               {formatLength(trip.minutes)} {ways[mode]} from {before.title}
             </p>
           )}
+          {event.host && <p className="text-quiet">{event.host} invited you</p>}
+          {(["accepted", "waiting", "declined"] satisfies Answer[]).map((answer) => {
+            const names = guests
+              .filter((guest) => guest.answer === answer)
+              .map((guest) => guest.username);
+            return (
+              names.length > 0 && (
+                <p key={answer} className="text-quiet">
+                  {answerNames[answer]}: {names.join(", ")}
+                </p>
+              )
+            );
+          })}
         </div>
         <div className="shrink-0 text-right">
           <p className="text-xl">{formatTime(event.start)}</p>
           {leaveBy && <p className="text-mark">Leave by {formatTime(leaveBy)}</p>}
         </div>
       </div>
-      <div className="mt-4 flex gap-2">
-        <button
-          aria-label={`Edit ${event.title}`}
-          onClick={onEdit}
-          className="h-11.5 border border-edge px-4.5"
-        >
-          Edit
-        </button>
-        <button
-          aria-label={`Delete ${event.title}`}
-          onClick={onDelete}
-          className="h-11.5 px-4.5 text-danger"
-        >
-          Delete
-        </button>
-      </div>
+      <div className="mt-4 flex gap-2">{children}</div>
     </li>
+  );
+}
+
+function Action({
+  label,
+  title,
+  onClick,
+  className,
+}: {
+  label: string;
+  title: string; // of the event, for screen readers
+  onClick: () => void;
+  className: string;
+}) {
+  return (
+    <button aria-label={`${label} ${title}`} onClick={onClick} className={`h-11.5 px-4.5 ${className}`}>
+      {label}
+    </button>
   );
 }

@@ -162,9 +162,12 @@ export default function TripMap({
             {next && !end && (
               <>
                 {next.place} isn&apos;t on the map yet.{" "}
-                <button type="button" onClick={() => onEdit(next)} className="underline">
-                  Find it
-                </button>
+                {/* Only the person who made it can change where it is. */}
+                {!next.host && (
+                  <button type="button" onClick={() => onEdit(next)} className="underline">
+                    Find it
+                  </button>
+                )}
               </>
             )}
             {end && !from && "Add a starting place to see the way there."}

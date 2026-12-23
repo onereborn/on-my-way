@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import AcceptDecline from "./AcceptDecline";
 import { useAccount } from "./account";
 import PersonRow from "./PersonRow";
 import { usePlan } from "./PlanProvider";
@@ -22,7 +23,7 @@ const answers = {
 };
 
 // What the Friends icon opens: requests, a search to add someone, and your friends.
-export default function FriendList() {
+export default function FriendList({ onLeave }: { onLeave: () => void }) {
   const { plan, error: loadError, refresh } = usePlan();
   const loggedOut = useAccount() === null;
   const [name, setName] = useState("");
@@ -93,24 +94,11 @@ export default function FriendList() {
         <Group title="Wants to be friends">
           {received.map((person) => (
             <PersonRow key={person.username} person={person}>
-              <div className="grid basis-full grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  aria-label={`Accept ${person.username}`}
-                  onClick={() => accept(person)}
-                  className="h-11 bg-ink text-paper"
-                >
-                  Accept
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Decline ${person.username}`}
-                  onClick={() => remove(person)}
-                  className="h-11 border border-edge"
-                >
-                  Decline
-                </button>
-              </div>
+              <AcceptDecline
+                name={person.username}
+                onAccept={() => accept(person)}
+                onDecline={() => remove(person)}
+              />
             </PersonRow>
           ))}
         </Group>
@@ -148,7 +136,7 @@ export default function FriendList() {
         )}
         {found && (
           <ul className="mt-3">
-            <PersonRow person={found}>
+            <PersonRow person={found} onOpen={onLeave}>
               {found.status === "none" && (
                 <button
                   type="button"
@@ -178,7 +166,7 @@ export default function FriendList() {
       {friends.length > 0 && (
         <Group title="Your friends">
           {friends.map((person) => (
-            <PersonRow key={person.username} person={person}>
+            <PersonRow key={person.username} person={person} onOpen={onLeave}>
               <RedButton
                 label="Remove"
                 person={person}
