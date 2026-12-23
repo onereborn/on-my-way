@@ -8,10 +8,11 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Response
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from codes import check_code, send_code, send_code_later
 from database import connect
+from emojis import is_one_emoji
 from settings import is_online
 
 router = APIRouter()
@@ -59,6 +60,19 @@ class Home(BaseModel):
     lng: float = Field(ge=-180, le=180)
 
 
+class Picture(BaseModel):
+    emoji: str
+    colour: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")  # Like #1d3fd8.
+
+    @field_validator("emoji")
+    @classmethod
+    def check_emoji(cls, emoji: str) -> str:
+        # Friends will see this, so it can't be used to write a message.
+        if not is_one_emoji(emoji):
+            raise ValueError("Pick one emoji")
+        return emoji
+
+
 class ForgotPassword(BaseModel):
     email: Email
 
@@ -84,7 +98,9 @@ def create_tables():
                 verified INTEGER NOT NULL DEFAULT 0,
                 homeName TEXT,
                 homeLat REAL,
-                homeLng REAL
+                homeLng REAL,
+                pictureEmoji TEXT,
+                pictureColour TEXT
             )
             """
         )
@@ -95,6 +111,8 @@ def create_tables():
             ("homeName", "TEXT"),
             ("homeLat", "REAL"),
             ("homeLng", "REAL"),
+            ("pictureEmoji", "TEXT"),
+            ("pictureColour", "TEXT"),
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {column} {kind}")
@@ -124,12 +142,16 @@ def to_user(row: sqlite3.Row) -> dict:
     home = None
     if row["homeName"] is not None:
         home = {"name": row["homeName"], "lat": row["homeLat"], "lng": row["homeLng"]}
+    picture = None  # Until they pick one.
+    if row["pictureEmoji"] is not None:
+        picture = {"emoji": row["pictureEmoji"], "colour": row["pictureColour"]}
     return {
         "id": row["id"],
         "username": row["username"],
         "email": row["email"],
         "verified": bool(row["verified"]),
         "home": home,
+        "picture": picture,
     }
 
 
@@ -239,6 +261,7 @@ def sign_up(account: NewAccount, response: Response, background: BackgroundTasks
         "email": account.email,
         "verified": False,
         "home": None,
+        "picture": None,
     }
     background.add_task(send_code_later, user, "verify")
     return user
@@ -287,6 +310,17 @@ def remove_home(user: CurrentUser):
             "UPDATE users SET homeName = NULL, homeLat = NULL, homeLng = NULL WHERE id = ?",
             (user["id"],),
         )
+
+
+@router.put("/api/me/picture")
+def set_picture(picture: Picture, user: CurrentUser):
+    with closing(connect()) as db, db:
+        db.execute(
+            "UPDATE users SET pictureEmoji = ?, pictureColour = ? WHERE id = ?",
+            (picture.emoji, picture.colour, user["id"]),
+        )
+    return {**user, "picture": picture}
+
 
 @router.post("/api/verify")
 def verify_email(request: VerifyEmail, user: CurrentUser):
