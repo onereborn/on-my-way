@@ -124,7 +124,7 @@ def delete_account(request: DeleteAccount, user: CurrentUser, response: Response
     check_password(user, request.password)
     with closing(connect()) as db, db:
         for table in (
-            "events", "invites", "removedGuests", "sessions", "codes", "trips", "ways"
+            "events", "invites", "removedGuests", "deadlines", "sessions", "codes", "trips", "ways"
         ):
             db.execute(f"DELETE FROM {table} WHERE userId = ?", (user["id"],))
         db.execute("DELETE FROM friendships WHERE ? IN (fromId, toId)", (user["id"],))
