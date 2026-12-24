@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, NaiveDatetime
 from accounts import CurrentUser
 from database import connect
 from routes import TravelMode
+from updates import follow_update
 from ways import ON_THE_WAY, SAME_PLACE, find_on_line, get_meters, get_my_route, get_spot
 
 router = APIRouter()
@@ -199,6 +200,9 @@ def report_progress(event_id: str, report: Report, user: CurrentUser):
     else:
         status = "leaveNow"
 
+    late = max(0, to_minutes(arrive_at - start))
+    follow_update(event, user["id"], status, late)  # Only if they're telling everyone.
+
     def to_text(time: datetime | None) -> str | None:
         return time and time.isoformat(timespec="minutes")
 
@@ -208,6 +212,6 @@ def report_progress(event_id: str, report: Report, user: CurrentUser):
         "leftAt": to_text(trip["leftAt"]),
         "arriveAt": to_text(arrive_at),
         "minutesLeft": left,
-        "minutesLate": max(0, to_minutes(arrive_at - start)),
+        "minutesLate": late,
         "progress": 1 if status == "arrived" else round(1 - left / total, 2) if total else 0,
     }

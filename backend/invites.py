@@ -78,6 +78,15 @@ def tidy_invites(db: sqlite3.Connection):
         )
         """
     )
+    # Nor do they need to say if they're running late (see updates.py).
+    db.execute(
+        """
+        DELETE FROM updates WHERE NOT EXISTS (
+            SELECT 1 FROM events
+            WHERE updates.eventId IN (events.id, hostEventId) AND events.userId = updates.userId
+        )
+        """
+    )
 
 
 def check_host(db: sqlite3.Connection, event_id: str, user_id: str):
@@ -174,6 +183,7 @@ def add_copy(db: sqlite3.Connection, event_id: str, user_id: str):
 
 def delete_copy(db: sqlite3.Connection, event_id: str, user_id: str):
     db.execute("DELETE FROM events WHERE hostEventId = ? AND userId = ?", (event_id, user_id))
+    db.execute("DELETE FROM updates WHERE eventId = ? AND userId = ?", (event_id, user_id))
 
 
 def to_invite(row: sqlite3.Row, status: str) -> dict:
