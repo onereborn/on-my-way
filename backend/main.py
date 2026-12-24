@@ -11,6 +11,7 @@ from accounts import CurrentUser, MaybeUser
 from accounts import router as accounts_router
 from backup import router as backup_router
 from blocks import router as blocks_router
+from calendar_link import router as calendar_link_router
 from database import connect
 from deadlines import router as deadlines_router
 from free import router as free_router
@@ -33,6 +34,7 @@ app = FastAPI(title="OnMyWay")
 app.include_router(accounts_router)
 app.include_router(backup_router)
 app.include_router(blocks_router)
+app.include_router(calendar_link_router)
 app.include_router(deadlines_router)
 app.include_router(free_router)
 app.include_router(friends_router)
