@@ -172,9 +172,9 @@ def add_copy(db: sqlite3.Connection, event_id: str, user_id: str):
         """
         INSERT OR IGNORE INTO events
             (id, title, place, start, "end", travelMinutes, readyMinutes,
-            lat, lng, userId, type, hostEventId)
+            lat, lng, userId, type, hostEventId, notes)
         SELECT lower(hex(randomblob(16))), title, place, start, "end", 0, 0,
-            lat, lng, ?, type, id
+            lat, lng, ?, type, id, notes
         FROM events WHERE id = ?
         """,
         (user_id, event_id),
@@ -188,7 +188,7 @@ def delete_copy(db: sqlite3.Connection, event_id: str, user_id: str):
 
 def to_invite(row: sqlite3.Row, status: str) -> dict:
     # Never add travel times here, as they give away where the other person lives.
-    names = ("id", "title", "place", "start", "end", "lat", "lng", "type", "seriesId")
+    names = ("id", "title", "place", "start", "end", "lat", "lng", "type", "seriesId", "notes")
     event = {name: row["event_" + name] for name in names}
     return {
         "answer": row["answer"],
@@ -235,7 +235,7 @@ def list_invites(user: CurrentUser):
             SELECT users.*, invites.answer,
                 events.id AS event_id, title AS event_title, place AS event_place,
                 start AS event_start, "end" AS event_end, lat AS event_lat, lng AS event_lng,
-                type AS event_type, seriesId AS event_seriesId
+                type AS event_type, seriesId AS event_seriesId, notes AS event_notes
             FROM invites
             JOIN events ON events.id = invites.eventId
             JOIN users ON users.id = events.userId
