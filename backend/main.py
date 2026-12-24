@@ -23,6 +23,7 @@ from places import router as places_router
 from progress import router as progress_router
 from routes import TravelMode
 from timetable import router as timetable_router
+from updates import router as updates_router
 from ways import get_my_route
 from ways import router as ways_router
 
@@ -38,6 +39,7 @@ app.include_router(my_account_router)
 app.include_router(places_router)
 app.include_router(progress_router)
 app.include_router(timetable_router)
+app.include_router(updates_router)
 app.include_router(ways_router)
 
 SharedWith = Literal["nobody", "friends", "selected"]
