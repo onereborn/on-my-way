@@ -31,6 +31,25 @@ def create_table():
             )
             """
         )
+        # See links.py. An event can only have one link.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS eventLinks (
+                eventId TEXT PRIMARY KEY,
+                code TEXT NOT NULL UNIQUE
+            )
+            """
+        )
+        # Someone the host took off the list can't use the link to get back in.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS removedGuests (
+                eventId TEXT NOT NULL,
+                userId TEXT NOT NULL,
+                PRIMARY KEY (eventId, userId)
+            )
+            """
+        )
 
 
 create_table()
@@ -47,7 +66,8 @@ def tidy_invites(db: sqlite3.Connection):
         WHERE hostEventId IS NOT NULL AND hostEventId NOT IN (SELECT id FROM events)
         """
     )
-    db.execute("DELETE FROM invites WHERE eventId NOT IN (SELECT id FROM events)")
+    for table in ("invites", "eventLinks", "removedGuests"):
+        db.execute(f"DELETE FROM {table} WHERE eventId NOT IN (SELECT id FROM events)")
     # Someone deleted their copy, so they aren't going any more.
     db.execute(
         """
@@ -112,11 +132,20 @@ def add_invites(
     db: sqlite3.Connection, event_ids: list[str], host_id: str, usernames: list[str]
 ):
     friend_ids = find_friends(db, host_id, usernames)
+    pairs = [(event_id, friend_id) for event_id in event_ids for friend_id in friend_ids]
     # Someone who's already invited keeps their answer.
-    db.executemany(
-        "INSERT OR IGNORE INTO invites (eventId, userId) VALUES (?, ?)",
-        [(event_id, friend_id) for event_id in event_ids for friend_id in friend_ids],
-    )
+    db.executemany("INSERT OR IGNORE INTO invites (eventId, userId) VALUES (?, ?)", pairs)
+    db.executemany("DELETE FROM removedGuests WHERE eventId = ? AND userId = ?", pairs)
+
+
+# Says whether they were invited.
+def remove_guest(db: sqlite3.Connection, event_id: str, user_id: str) -> bool:
+    ids = (event_id, user_id)
+    removed = db.execute("DELETE FROM invites WHERE eventId = ? AND userId = ?", ids).rowcount
+    if removed:
+        db.execute("INSERT OR IGNORE INTO removedGuests (eventId, userId) VALUES (?, ?)", ids)
+        delete_copy(db, event_id, user_id)
+    return removed == 1
 
 
 def answer_invite(db: sqlite3.Connection, event_id: str, user_id: str, answer: str):
@@ -147,13 +176,13 @@ def delete_copy(db: sqlite3.Connection, event_id: str, user_id: str):
     db.execute("DELETE FROM events WHERE hostEventId = ? AND userId = ?", (event_id, user_id))
 
 
-def to_invite(row: sqlite3.Row) -> dict:
+def to_invite(row: sqlite3.Row, status: str) -> dict:
     # Never add travel times here, as they give away where the other person lives.
     names = ("id", "title", "place", "start", "end", "lat", "lng", "type", "seriesId")
     event = {name: row["event_" + name] for name in names}
     return {
         "answer": row["answer"],
-        "host": to_person(row, "friends"),
+        "host": to_person(row, status),
         "event": {name: value for name, value in event.items() if value is not None},
     }
 
@@ -205,7 +234,8 @@ def list_invites(user: CurrentUser):
             """,
             (user["id"],),
         ).fetchall()
-    return [to_invite(row) for row in rows]
+        # They might not be friends with the host, if they joined with a link.
+        return [to_invite(row, get_status(db, user["id"], row["id"])) for row in rows]
 
 
 @router.post("/api/invites/{event_id}/accept", status_code=204)
@@ -269,12 +299,8 @@ def take_back_invite(event_id: str, username: str, user: CurrentUser):
     with closing(connect()) as db, db:
         check_host(db, event_id, user["id"])
         person = find_person(db, username)
-        removed = db.execute(
-            "DELETE FROM invites WHERE eventId = ? AND userId = ?", (event_id, person["id"])
-        ).rowcount
-        if not removed:
+        if not remove_guest(db, event_id, person["id"]):
             raise HTTPException(status_code=404, detail="They aren't invited")
-        delete_copy(db, event_id, person["id"])
 
 
 # Takes back their invites to this week and every week after it.
@@ -283,11 +309,6 @@ def take_back_every_week(event_id: str, username: str, user: CurrentUser):
     with closing(connect()) as db, db:
         check_host(db, event_id, user["id"])
         person = find_person(db, username)
-        removed = 0
-        for week in list_weeks(db, event_id):
-            removed += db.execute(
-                "DELETE FROM invites WHERE eventId = ? AND userId = ?", (week, person["id"])
-            ).rowcount
-            delete_copy(db, week, person["id"])
-        if not removed:
+        weeks = list_weeks(db, event_id)
+        if not any([remove_guest(db, week, person["id"]) for week in weeks]):
             raise HTTPException(status_code=404, detail="They aren't invited")
