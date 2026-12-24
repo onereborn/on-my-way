@@ -30,6 +30,8 @@ It also:
 
 Add friends by username and invite them to your events. Everyone who's invited can see who's going, and when someone says yes, the event goes in their calendar too.
 
+If you can't find a time to meet, "When are we all free?" can do it for you. Pick some friends and how long you need, and it shows the times that work for all of you. You can make an event from any of them.
+
 You can also open a friend's calendar to see when they're busy. For each of your own events, you choose who can see what it is: nobody, all your friends, or a group you pick. Your other friends just see "Busy", and people who aren't your friends can't see your calendar at all.
 
 ![A friend's calendar, with one private event that only says "Busy"](docs/friend.jpg)
@@ -39,12 +41,15 @@ You can also open a friend's calendar to see when they're busy. For each of your
 These work in the back end, and we're adding them to the website next:
 
 - showing when you'll arrive and how far you've got, once you've left
+- telling everyone you're on your way or running late
 - picking another way to go, like when a road is blocked
-- finding a time when everyone is free
-- saving a group of friends, like your football team, to invite them all at once
-- events that repeat every week
+- events that repeat every week, and inviting people to all of them at once
+- saving a group of friends, like your football team, to invite them together
+- invite links, so anyone in a group chat can join
+- notes on an event, like what to bring
 - event types, like class, work and social
 - adding your class timetable from a calendar file
+- blocking someone
 - changing your account details, or deleting your account
 
 Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full list.
