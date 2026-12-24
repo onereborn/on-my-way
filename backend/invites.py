@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from accounts import CurrentUser
 from database import connect
-from friends import find_person, get_status, to_person
+from friends import find_friends, find_person, get_status, to_person
 
 router = APIRouter()
 
@@ -108,6 +108,17 @@ def list_guests(db: sqlite3.Connection, event_id: str, user_id: str) -> list[dic
     ]
 
 
+def add_invites(
+    db: sqlite3.Connection, event_ids: list[str], host_id: str, usernames: list[str]
+):
+    friend_ids = find_friends(db, host_id, usernames)
+    # Someone who's already invited keeps their answer.
+    db.executemany(
+        "INSERT OR IGNORE INTO invites (eventId, userId) VALUES (?, ?)",
+        [(event_id, friend_id) for event_id in event_ids for friend_id in friend_ids],
+    )
+
+
 def answer_invite(db: sqlite3.Connection, event_id: str, user_id: str, answer: str):
     changed = db.execute(
         "UPDATE invites SET answer = ? WHERE eventId = ? AND userId = ?",
@@ -117,19 +128,61 @@ def answer_invite(db: sqlite3.Connection, event_id: str, user_id: str, answer: s
         raise HTTPException(status_code=404, detail="That invite isn't there any more")
 
 
+def add_copy(db: sqlite3.Connection, event_id: str, user_id: str):
+    # Does nothing if they said yes before, as you can only have one copy each.
+    db.execute(
+        """
+        INSERT OR IGNORE INTO events
+            (id, title, place, start, "end", travelMinutes, readyMinutes,
+            lat, lng, userId, type, hostEventId)
+        SELECT lower(hex(randomblob(16))), title, place, start, "end", 0, 0,
+            lat, lng, ?, type, id
+        FROM events WHERE id = ?
+        """,
+        (user_id, event_id),
+    )
+
+
 def delete_copy(db: sqlite3.Connection, event_id: str, user_id: str):
     db.execute("DELETE FROM events WHERE hostEventId = ? AND userId = ?", (event_id, user_id))
 
 
 def to_invite(row: sqlite3.Row) -> dict:
     # Never add travel times here, as they give away where the other person lives.
-    names = ("id", "title", "place", "start", "end", "lat", "lng", "type")
+    names = ("id", "title", "place", "start", "end", "lat", "lng", "type", "seriesId")
     event = {name: row["event_" + name] for name in names}
     return {
         "answer": row["answer"],
         "host": to_person(row, "friends"),
         "event": {name: value for name, value in event.items() if value is not None},
     }
+
+
+def list_weeks(db: sqlite3.Connection, event_id: str) -> list[str]:
+    # This week of a repeating event and every week after it.
+    rows = db.execute(
+        """
+        SELECT later.id FROM events AS this JOIN events AS later
+        ON later.seriesId = this.seriesId AND later.userId = this.userId
+            AND later.start >= this.start
+        WHERE this.id = ?
+        ORDER BY later.start
+        """,
+        (event_id,),
+    ).fetchall()
+    if not rows:
+        raise HTTPException(status_code=400, detail="This event doesn't repeat")
+    return [row["id"] for row in rows]
+
+
+def list_invited_weeks(db: sqlite3.Connection, event_id: str, user_id: str) -> list[str]:
+    invited = {
+        row["eventId"]
+        for row in db.execute("SELECT eventId FROM invites WHERE userId = ?", (user_id,))
+    }
+    if event_id not in invited:
+        raise HTTPException(status_code=404, detail="That invite isn't there any more")
+    return [week for week in list_weeks(db, event_id) if week in invited]
 
 
 # ---------- Addresses the website can call ----------
@@ -143,7 +196,7 @@ def list_invites(user: CurrentUser):
             SELECT users.*, invites.answer,
                 events.id AS event_id, title AS event_title, place AS event_place,
                 start AS event_start, "end" AS event_end, lat AS event_lat, lng AS event_lng,
-                type AS event_type
+                type AS event_type, seriesId AS event_seriesId
             FROM invites
             JOIN events ON events.id = invites.eventId
             JOIN users ON users.id = events.userId
@@ -159,18 +212,7 @@ def list_invites(user: CurrentUser):
 def accept_invite(event_id: str, user: CurrentUser):
     with closing(connect()) as db, db:
         answer_invite(db, event_id, user["id"], "accepted")
-        # Does nothing if they said yes before, as you can only have one copy each.
-        db.execute(
-            """
-            INSERT OR IGNORE INTO events
-                (id, title, place, start, "end", travelMinutes, readyMinutes,
-                lat, lng, userId, type, hostEventId)
-            SELECT lower(hex(randomblob(16))), title, place, start, "end", 0, 0,
-                lat, lng, ?, type, id
-            FROM events WHERE id = ?
-            """,
-            (user["id"], event_id),
-        )
+        add_copy(db, event_id, user["id"])
 
 
 # This works after saying yes too, and takes the event out of your calendar.
@@ -179,6 +221,23 @@ def decline_invite(event_id: str, user: CurrentUser):
     with closing(connect()) as db, db:
         answer_invite(db, event_id, user["id"], "declined")
         delete_copy(db, event_id, user["id"])
+
+
+# These two answer for this week and every week after it that you're invited to.
+@router.post("/api/invites/{event_id}/series/accept", status_code=204)
+def accept_every_week(event_id: str, user: CurrentUser):
+    with closing(connect()) as db, db:
+        for week in list_invited_weeks(db, event_id, user["id"]):
+            answer_invite(db, week, user["id"], "accepted")
+            add_copy(db, week, user["id"])
+
+
+@router.post("/api/invites/{event_id}/series/decline", status_code=204)
+def decline_every_week(event_id: str, user: CurrentUser):
+    with closing(connect()) as db, db:
+        for week in list_invited_weeks(db, event_id, user["id"]):
+            answer_invite(db, week, user["id"], "declined")
+            delete_copy(db, week, user["id"])
 
 
 # Who's invited, with their answers. The host and everyone who's invited can see it.
@@ -192,15 +251,16 @@ def get_guests(event_id: str, user: CurrentUser):
 def send_invites(event_id: str, invites: SendInvites, user: CurrentUser):
     with closing(connect()) as db, db:
         check_host(db, event_id, user["id"])
-        for username in invites.usernames:
-            person = find_person(db, username)
-            if get_status(db, user["id"], person["id"]) != "friends":
-                raise HTTPException(status_code=400, detail=f"{username} isn't your friend")
-            # Someone who's already invited keeps their answer.
-            db.execute(
-                "INSERT OR IGNORE INTO invites (eventId, userId) VALUES (?, ?)",
-                (event_id, person["id"]),
-            )
+        add_invites(db, [event_id], user["id"], invites.usernames)
+        return list_guests(db, event_id, user["id"])
+
+
+# Invites them to this week and every week after it. Answers with the guest list for this week.
+@router.post("/api/events/{event_id}/series/invites", status_code=201)
+def invite_every_week(event_id: str, invites: SendInvites, user: CurrentUser):
+    with closing(connect()) as db, db:
+        check_host(db, event_id, user["id"])
+        add_invites(db, list_weeks(db, event_id), user["id"], invites.usernames)
         return list_guests(db, event_id, user["id"])
 
 
@@ -215,3 +275,19 @@ def take_back_invite(event_id: str, username: str, user: CurrentUser):
         if not removed:
             raise HTTPException(status_code=404, detail="They aren't invited")
         delete_copy(db, event_id, person["id"])
+
+
+# Takes back their invites to this week and every week after it.
+@router.delete("/api/events/{event_id}/series/invites/{username}", status_code=204)
+def take_back_every_week(event_id: str, username: str, user: CurrentUser):
+    with closing(connect()) as db, db:
+        check_host(db, event_id, user["id"])
+        person = find_person(db, username)
+        removed = 0
+        for week in list_weeks(db, event_id):
+            removed += db.execute(
+                "DELETE FROM invites WHERE eventId = ? AND userId = ?", (week, person["id"])
+            ).rowcount
+            delete_copy(db, week, person["id"])
+        if not removed:
+            raise HTTPException(status_code=404, detail="They aren't invited")
