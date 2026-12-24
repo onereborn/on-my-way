@@ -80,7 +80,7 @@ def get_free(search: FindFree, user: CurrentUser):
     with closing(connect()) as db:
         ids = {user["id"]}
         for username in search.usernames:
-            person = find_person(db, username)
+            person = find_person(db, username, user["id"])
             if get_status(db, user["id"], person["id"]) not in ("friends", "you"):
                 raise HTTPException(status_code=400, detail=f"{username} isn't your friend")
             ids.add(person["id"])

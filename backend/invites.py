@@ -122,13 +122,16 @@ def find_shared_event(db: sqlite3.Connection, event_id: str, user_id: str) -> st
 
 
 def list_guests(db: sqlite3.Connection, event_id: str, user_id: str) -> list[dict]:
+    # Leaves out anyone who's blocked the person looking.
     rows = db.execute(
         """
         SELECT users.*, invites.answer FROM invites JOIN users ON users.id = invites.userId
-        WHERE invites.eventId = ?
+        WHERE invites.eventId = ? AND NOT EXISTS (
+            SELECT 1 FROM blocks WHERE userId = users.id AND blockedId = ?
+        )
         ORDER BY users.username
         """,
-        (event_id,),
+        (event_id, user_id),
     ).fetchall()
     # Guests might not know each other, so say how each one knows the person looking.
     return [
@@ -140,6 +143,7 @@ def list_guests(db: sqlite3.Connection, event_id: str, user_id: str) -> list[dic
 def add_invites(
     db: sqlite3.Connection, event_ids: list[str], host_id: str, usernames: list[str]
 ):
+    db.execute("BEGIN IMMEDIATE")  # So nobody can block them halfway through.
     friend_ids = find_friends(db, host_id, usernames)
     pairs = [(event_id, friend_id) for event_id in event_ids for friend_id in friend_ids]
     # Someone who's already invited keeps their answer.
@@ -308,7 +312,7 @@ def invite_every_week(event_id: str, invites: SendInvites, user: CurrentUser):
 def take_back_invite(event_id: str, username: str, user: CurrentUser):
     with closing(connect()) as db, db:
         check_host(db, event_id, user["id"])
-        person = find_person(db, username)
+        person = find_person(db, username, user["id"])
         if not remove_guest(db, event_id, person["id"]):
             raise HTTPException(status_code=404, detail="They aren't invited")
 
@@ -318,7 +322,7 @@ def take_back_invite(event_id: str, username: str, user: CurrentUser):
 def take_back_every_week(event_id: str, username: str, user: CurrentUser):
     with closing(connect()) as db, db:
         check_host(db, event_id, user["id"])
-        person = find_person(db, username)
+        person = find_person(db, username, user["id"])
         weeks = list_weeks(db, event_id)
         if not any([remove_guest(db, week, person["id"]) for week in weeks]):
             raise HTTPException(status_code=404, detail="They aren't invited")

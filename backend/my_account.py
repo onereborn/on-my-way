@@ -129,6 +129,7 @@ def delete_account(request: DeleteAccount, user: CurrentUser, response: Response
             db.execute(f"DELETE FROM {table} WHERE userId = ?", (user["id"],))
         db.execute("DELETE FROM friendships WHERE ? IN (fromId, toId)", (user["id"],))
         db.execute("DELETE FROM selectedFriends WHERE ? IN (userId, friendId)", (user["id"],))
+        db.execute("DELETE FROM blocks WHERE ? IN (userId, blockedId)", (user["id"],))
         db.execute("DELETE FROM friendGroups WHERE userId = ?", (user["id"],))
         db.execute(
             """

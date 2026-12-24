@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from accounts import CurrentUser, MaybeUser
 from database import connect
-from friends import get_status, to_person
+from friends import get_status, has_blocked, to_person
 from invites import add_copy, check_host, list_weeks
 
 router = APIRouter()
@@ -24,11 +24,14 @@ class JoinEvent(BaseModel):
 
 # ---------- Helpers ----------
 
-def find_link(db: sqlite3.Connection, code: str) -> str:
-    link = db.execute("SELECT eventId FROM eventLinks WHERE code = ?", (code,)).fetchone()
-    if link is None:
+# The event the link is for. It looks broken to anyone the host has blocked.
+def find_link(db: sqlite3.Connection, code: str, user: dict | None) -> sqlite3.Row:
+    event = db.execute(
+        "SELECT * FROM events WHERE id = (SELECT eventId FROM eventLinks WHERE code = ?)", (code,)
+    ).fetchone()
+    if event is None or (user and has_blocked(db, event["userId"], user["id"])):
         raise HTTPException(status_code=404, detail="This link doesn't work any more")
-    return link["eventId"]
+    return event
 
 
 def get_code(db: sqlite3.Connection, event_id: str) -> str | None:
@@ -84,11 +87,11 @@ def delete_link(event_id: str, user: CurrentUser):
 @router.get("/api/links/{code}")
 def open_link(code: str, user: MaybeUser):
     with closing(connect()) as db:
-        event_id = find_link(db, code)
-        event = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        event = find_link(db, code, user)
         host = db.execute("SELECT * FROM users WHERE id = ?", (event["userId"],)).fetchone()
         invite = user and db.execute(
-            "SELECT answer FROM invites WHERE eventId = ? AND userId = ?", (event_id, user["id"])
+            "SELECT answer FROM invites WHERE eventId = ? AND userId = ?",
+            (event["id"], user["id"]),
         ).fetchone()
         names = ("title", "place", "start", "end", "type")
         return {
@@ -108,10 +111,12 @@ def join_event(code: str, join: JoinEvent, user: CurrentUser):
 
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")  # So lots of people joining at once can't go over the limit.
-        event_id = find_link(db, code)
-        host = db.execute("SELECT userId FROM events WHERE id = ?", (event_id,)).fetchone()
-        if host["userId"] == user["id"]:
+        event = find_link(db, code, user)
+        event_id = event["id"]
+        if event["userId"] == user["id"]:
             raise HTTPException(status_code=400, detail="This is your own event")
+        if has_blocked(db, user["id"], event["userId"]):
+            raise HTTPException(status_code=403, detail="You've blocked the person hosting this")
         problem = find_problem(db, event_id, user["id"])
         if problem:
             raise HTTPException(status_code=403, detail=problem)

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_v
 from accounts import CurrentUser, MaybeUser
 from accounts import router as accounts_router
 from backup import router as backup_router
+from blocks import router as blocks_router
 from database import connect
 from free import router as free_router
 from friends import find_person, get_status
@@ -30,6 +31,7 @@ from ways import router as ways_router
 app = FastAPI(title="OnMyWay")
 app.include_router(accounts_router)
 app.include_router(backup_router)
+app.include_router(blocks_router)
 app.include_router(free_router)
 app.include_router(friends_router)
 app.include_router(groups_router)
@@ -399,7 +401,7 @@ def add_event(event: AddEvent, user: CurrentUser):
 @app.get("/api/people/{username}/events")
 def list_friends_events(username: str, user: CurrentUser):
     with closing(connect()) as db:
-        person = find_person(db, username)
+        person = find_person(db, username, user["id"])
         status = get_status(db, user["id"], person["id"])
         if status not in ("friends", "you"):
             raise HTTPException(
