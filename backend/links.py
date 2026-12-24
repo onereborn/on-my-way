@@ -79,7 +79,8 @@ def delete_link(event_id: str, user: CurrentUser):
         db.execute("DELETE FROM eventLinks WHERE eventId = ?", (event_id,))
 
 
-# What the link is for. This works without logging in, so never add the guests or the exact spot.
+# What the link is for. This works without logging in, so never add the guests, the notes or the
+# exact spot.
 @router.get("/api/links/{code}")
 def open_link(code: str, user: MaybeUser):
     with closing(connect()) as db:

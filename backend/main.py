@@ -80,6 +80,8 @@ class NewEvent(EventDetails):
     # Leave these out to keep an event as it was.
     sharedWith: SharedWith | None = None  # Who can see what it is.
     type: EventType | None = None
+    # Like what to bring. Everyone invited can see them. Send "" to clear them.
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
 
     @model_validator(mode="after")
     def check_year(self):
@@ -132,7 +134,8 @@ def create_table():
                 sharedWith TEXT NOT NULL DEFAULT 'nobody',
                 type TEXT NOT NULL DEFAULT 'other',
                 hostEventId TEXT,
-                fileId TEXT
+                fileId TEXT,
+                notes TEXT
             )
             """
         )
@@ -147,6 +150,7 @@ def create_table():
             ("type", "TEXT NOT NULL DEFAULT 'other'"),
             ("hostEventId", "TEXT"),  # The event this is a copy of, if you were invited to it.
             ("fileId", "TEXT"),  # Only for events that came from a calendar file.
+            ("notes", "TEXT"),
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
@@ -194,7 +198,8 @@ def to_event(row: sqlite3.Row) -> dict:
 
 def to_friends_event(row: sqlite3.Row) -> dict:
     # What a friend sees. They always see when you're busy, but only see what it is if
-    # you've shared it. Never add travel times here, as they give away where you live.
+    # you've shared it. Never add travel times here, as they give away where you live. Notes are
+    # only for people who are invited.
     event = {"id": row["id"], "title": "Busy", "start": row["start"], "shared": False}
     if row["end"] is not None:
         event["end"] = row["end"]
@@ -216,6 +221,8 @@ def check_guest_edit(old: sqlite3.Row, new: NewEvent):
     )
     if before != after:
         raise HTTPException(status_code=403, detail=f"Only {old['host']} can change this event")
+    if new.notes is not None and new.notes != (old["notes"] or ""):
+        raise HTTPException(status_code=403, detail=f"Only {old['host']} can change the notes")
     if new.sharedWith not in (None, "nobody"):
         raise HTTPException(status_code=403, detail=f"Only {old['host']} can share this event")
 
@@ -225,9 +232,11 @@ def to_changes(event: NewEvent) -> dict:
     changes = event.model_dump(exclude={"start", "end"})
     changes["start"] = to_text(event.start)
     changes["end"] = to_text(event.end) if event.end else None
-    for name in ("sharedWith", "type"):
+    for name in ("sharedWith", "type", "notes"):
         if changes[name] is None:
             del changes[name]
+    if changes.get("notes") == "":
+        changes["notes"] = None
     return changes
 
 
@@ -238,8 +247,8 @@ def change_event(db: sqlite3.Connection, event_id: str, changes: dict):
     db.execute(
         """
         UPDATE events
-        SET (title, place, start, "end", lat, lng) =
-            (SELECT title, place, start, "end", lat, lng FROM events WHERE id = ?1)
+        SET (title, place, start, "end", lat, lng, notes) =
+            (SELECT title, place, start, "end", lat, lng, notes FROM events WHERE id = ?1)
         WHERE hostEventId = ?1
         """,
         (event_id,),
@@ -368,6 +377,7 @@ def add_event(event: AddEvent, user: CurrentUser):
                 user["id"],
                 event.sharedWith or "nobody",
                 event.type or "other",
+                event.notes or None,
             )
         )
 
@@ -376,8 +386,8 @@ def add_event(event: AddEvent, user: CurrentUser):
             """
             INSERT INTO events
                 (id, title, place, start, "end", travelMinutes, readyMinutes,
-                lat, lng, seriesId, userId, sharedWith, type)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                lat, lng, seriesId, userId, sharedWith, type, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             rows,
         )
