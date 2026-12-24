@@ -50,6 +50,16 @@ def create_table():
             )
             """
         )
+        # userId has blocked blockedId. See blocks.py.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS blocks (
+                userId TEXT NOT NULL,
+                blockedId TEXT NOT NULL,
+                PRIMARY KEY (userId, blockedId)
+            )
+            """
+        )
 
 
 create_table()
@@ -62,9 +72,17 @@ def to_person(row: sqlite3.Row, status: str) -> dict:
     return {"username": row["username"], "picture": to_picture(row), "status": status}
 
 
-def find_person(db: sqlite3.Connection, username: str) -> sqlite3.Row:
+def has_blocked(db: sqlite3.Connection, user_id: str, blocked_id: str) -> bool:
+    row = db.execute(
+        "SELECT 1 FROM blocks WHERE userId = ? AND blockedId = ?", (user_id, blocked_id)
+    ).fetchone()
+    return row is not None
+
+
+def find_person(db: sqlite3.Connection, username: str, my_id: str) -> sqlite3.Row:
     person = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
-    if person is None:
+    # Someone who's blocked you looks the same as a username nobody has.
+    if person is None or has_blocked(db, person["id"], my_id):
         raise HTTPException(status_code=404, detail="Nobody has that username")
     return person
 
@@ -86,11 +104,31 @@ def get_status(db: sqlite3.Connection, my_id: str, their_id: str) -> str:
 def find_friends(db: sqlite3.Connection, user_id: str, usernames: list[str]) -> set[str]:
     ids = set()
     for username in usernames:
-        person = find_person(db, username)
+        person = find_person(db, username, user_id)
         if get_status(db, user_id, person["id"]) != "friends":
             raise HTTPException(status_code=400, detail=f"{username} isn't your friend")
         ids.add(person["id"])
     return ids
+
+
+# Stops two people being friends, and takes them out of each other's groups and events. Says
+# whether they were friends, or one of them had asked.
+def cut_ties(db: sqlite3.Connection, my_id: str, their_id: str) -> bool:
+    removed = db.execute(
+        "DELETE FROM friendships WHERE (fromId = ? AND toId = ?) OR (fromId = ? AND toId = ?)",
+        (my_id, their_id, their_id, my_id),
+    ).rowcount
+    for guest_id, host_id in ((my_id, their_id), (their_id, my_id)):
+        ids = (guest_id, host_id)
+        # If they become friends again later, they have to be picked again.
+        db.execute("DELETE FROM selectedFriends WHERE friendId = ? AND userId = ?", ids)
+        groups = "(SELECT id FROM friendGroups WHERE userId = ?)"
+        db.execute(f"DELETE FROM groupMembers WHERE friendId = ? AND groupId IN {groups}", ids)
+        hosted = "(SELECT id FROM events WHERE userId = ?)"
+        db.execute(f"DELETE FROM invites WHERE userId = ? AND eventId IN {hosted}", ids)
+        db.execute(f"DELETE FROM updates WHERE userId = ? AND eventId IN {hosted}", ids)
+        db.execute(f"DELETE FROM events WHERE userId = ? AND hostEventId IN {hosted}", ids)
+    return removed == 1
 
 
 def accept_request(db: sqlite3.Connection, from_id: str, to_id: str) -> bool:
@@ -128,7 +166,7 @@ VerifiedUser = Annotated[dict, Depends(verified_user)]
 @router.get("/api/people/{username}")
 def get_person(username: str, user: CurrentUser):
     with closing(connect()) as db:
-        person = find_person(db, username)
+        person = find_person(db, username, user["id"])
         return to_person(person, get_status(db, user["id"], person["id"]))
 
 
@@ -158,9 +196,14 @@ def list_friends(user: CurrentUser):
 @router.post("/api/friends", status_code=201)
 def add_friend(request: FriendRequest, user: VerifiedUser):
     with closing(connect()) as db, db:
-        person = find_person(db, request.username)
+        db.execute("BEGIN IMMEDIATE")  # So they can't block you halfway through.
+        person = find_person(db, request.username, user["id"])
         if person["id"] == user["id"]:
             raise HTTPException(status_code=400, detail="You can't add yourself")
+        if has_blocked(db, user["id"], person["id"]):
+            raise HTTPException(
+                status_code=403, detail=f"Unblock {person['username']} before adding them"
+            )
 
         # If they already asked you, asking them back makes you friends.
         if accept_request(db, person["id"], user["id"]):
@@ -182,7 +225,7 @@ def add_friend(request: FriendRequest, user: VerifiedUser):
 @router.post("/api/friends/{username}/accept")
 def accept_friend(username: str, user: VerifiedUser):
     with closing(connect()) as db, db:
-        person = find_person(db, username)
+        person = find_person(db, username, user["id"])
         if not accept_request(db, person["id"], user["id"]):
             raise HTTPException(status_code=404, detail="That request isn't there any more")
         return to_person(person, "friends")
@@ -192,33 +235,8 @@ def accept_friend(username: str, user: VerifiedUser):
 @router.delete("/api/friends/{username}", status_code=204)
 def remove_friend(username: str, user: CurrentUser):
     with closing(connect()) as db, db:
-        person = find_person(db, username)
-        removed = db.execute(
-            """
-            DELETE FROM friendships
-            WHERE (fromId = ? AND toId = ?) OR (fromId = ? AND toId = ?)
-            """,
-            (user["id"], person["id"], person["id"], user["id"]),
-        ).rowcount
-        # If they become friends again later, they have to be picked again.
-        db.execute(
-            """
-            DELETE FROM selectedFriends
-            WHERE (userId = ? AND friendId = ?) OR (userId = ? AND friendId = ?)
-            """,
-            (user["id"], person["id"], person["id"], user["id"]),
-        )
-        # They can't go to each other's events or be in each other's groups any more either.
-        for guest, host in ((user, person), (person, user)):
-            groups = "(SELECT id FROM friendGroups WHERE userId = ?)"
-            db.execute(
-                f"DELETE FROM groupMembers WHERE friendId = ? AND groupId IN {groups}",
-                (guest["id"], host["id"]),
-            )
-            hosted = "(SELECT id FROM events WHERE userId = ?)"
-            ids = (guest["id"], host["id"])
-            db.execute(f"DELETE FROM invites WHERE userId = ? AND eventId IN {hosted}", ids)
-            db.execute(f"DELETE FROM events WHERE userId = ? AND hostEventId IN {hosted}", ids)
+        person = find_person(db, username, user["id"])
+        removed = cut_ties(db, user["id"], person["id"])
     if not removed:
         raise HTTPException(status_code=404, detail="They aren't in your friends or requests")
 

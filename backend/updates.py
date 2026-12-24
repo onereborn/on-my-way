@@ -53,24 +53,26 @@ create_table()
 
 # ---------- Helpers ----------
 
-# Everyone going, with the host first.
-def list_going(db: sqlite3.Connection, event_id: str) -> list[sqlite3.Row]:
+# Everyone going, with the host first. Leaves out anyone who's blocked the person looking.
+def list_going(db: sqlite3.Connection, event_id: str, user_id: str) -> list[sqlite3.Row]:
     return db.execute(
         """
         SELECT users.*, updates.status AS updateStatus, updates.minutesLate
         FROM events JOIN users ON users.id = events.userId
         LEFT JOIN updates ON updates.eventId = ?1 AND updates.userId = users.id
             AND updates.eventStart = events.start
-        WHERE events.id = ?1 OR events.hostEventId = ?1
+        WHERE (events.id = ?1 OR events.hostEventId = ?1) AND NOT EXISTS (
+            SELECT 1 FROM blocks WHERE blocks.userId = users.id AND blockedId = ?2
+        )
         ORDER BY events.hostEventId IS NOT NULL, users.username
         """,
-        (event_id,),
+        (event_id, user_id),
     ).fetchall()
 
 
 def find_event_going_to(db: sqlite3.Connection, event_id: str, user_id: str) -> str:
     shared_id = find_shared_event(db, event_id, user_id)
-    if user_id not in [person["id"] for person in list_going(db, shared_id)]:
+    if user_id not in [person["id"] for person in list_going(db, shared_id, user_id)]:
         raise HTTPException(status_code=403, detail="Say yes to the invite first")
     return shared_id
 
@@ -102,7 +104,8 @@ def follow_update(event: sqlite3.Row, user_id: str, status: str, minutes_late: i
 @router.get("/api/events/{event_id}/updates")
 def list_updates(event_id: str, user: CurrentUser):
     with closing(connect()) as db:
-        going = list_going(db, find_event_going_to(db, event_id, user["id"]))
+        shared_id = find_event_going_to(db, event_id, user["id"])
+        going = list_going(db, shared_id, user["id"])
         return [
             {
                 **to_person(row, get_status(db, user["id"], row["id"])),
