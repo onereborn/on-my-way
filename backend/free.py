@@ -12,16 +12,16 @@ router = APIRouter()
 
 Slot = tuple[datetime, datetime]
 
-# How long to keep free for an event that has no end time.
+# For events with no end time
 USUAL_LENGTH = timedelta(hours=1)
 
 
 class FindFree(BaseModel):
     usernames: list[str] = Field(min_length=1, max_length=20)
-    start: NaiveDatetime  # Look between these two times.
+    start: NaiveDatetime
     end: NaiveDatetime
-    minutes: int = Field(default=60, ge=5, le=1440)  # How long you need.
-    dayStart: time = time(9)  # Don't suggest anything earlier or later in the day.
+    minutes: int = Field(default=60, ge=5, le=1440)
+    dayStart: time = time(9)
     dayEnd: time = time(21)
 
     @field_validator("dayStart", "dayEnd")
@@ -43,8 +43,6 @@ class FindFree(BaseModel):
             raise ValueError("The end of the day has to be after the start of the day")
         return self
 
-
-# ---------- Calculations ----------
 
 def find_gaps(busy: list[Slot], start: datetime, end: datetime, length: timedelta) -> list[Slot]:
     gaps = []
@@ -72,9 +70,7 @@ def find_free(busy: list[Slot], search: FindFree) -> list[Slot]:
     return free
 
 
-# ---------- Addresses the website can call ----------
-
-# When you and these friends are all free. It never says who is busy, or with what.
+# Doesn't say who is busy
 @router.post("/api/free")
 def get_free(search: FindFree, user: CurrentUser):
     with closing(connect()) as db:

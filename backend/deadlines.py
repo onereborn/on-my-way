@@ -1,4 +1,3 @@
-# Things with a due date and nowhere to go, like homework. Only you can see yours.
 import sqlite3
 from contextlib import closing
 from datetime import date, time
@@ -18,9 +17,9 @@ class Deadline(BaseModel):
     title: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
     ]
-    dueDate: date  # Like 2027-01-14.
-    dueTime: time | None = None  # Like 09:00. Leave it out for any time that day.
-    # Leave these out to keep a deadline as it was.
+    dueDate: date
+    dueTime: time | None = None  # None = any time that day
+    # None = unchanged
     notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
     done: bool | None = None
 
@@ -38,8 +37,6 @@ class Deadline(BaseModel):
             raise ValueError("Send times like 09:00")
         return value
 
-
-# ---------- Database ----------
 
 def create_table():
     with closing(connect()) as db, db:
@@ -61,14 +58,12 @@ def create_table():
 create_table()
 
 
-# ---------- Helpers ----------
-
 def to_deadline(row: sqlite3.Row) -> dict:
     names = ("id", "title", "dueDate", "dueTime", "notes")
     return {**{name: row[name] for name in names}, "done": bool(row["done"])}
 
 
-# The next one due comes first. One with no time is due by the end of that day.
+# No time means the end of the day
 def load_deadlines(db: sqlite3.Connection, user_id: str) -> list[dict]:
     rows = db.execute(
         """
@@ -83,8 +78,6 @@ def load_deadlines(db: sqlite3.Connection, user_id: str) -> list[dict]:
 def to_time_text(value: time | None) -> str | None:
     return value and value.isoformat(timespec="minutes")
 
-
-# ---------- Addresses the website can call ----------
 
 @router.get("/api/deadlines")
 def list_deadlines(user: CurrentUser):

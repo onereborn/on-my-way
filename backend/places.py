@@ -20,7 +20,7 @@ last_search = 0.0
 def ask(query: dict) -> list[dict]:
     global last_search
 
-    # The free service allows one search per second, so wait our turn.
+    # Max one request a second
     with search_lock:
         time.sleep(max(0, last_search + 1 - time.monotonic()))
         text = urlencode({**query, "format": "jsonv2"})
@@ -44,7 +44,7 @@ def search_places(text: str) -> list[dict]:
     ]
 
 
-# Places of one kind, like cafes, up to this many km north, south, east or west of a spot.
+# km in each direction
 @lru_cache(maxsize=200)
 def find_nearby(kind: str, lat: float, lng: float, km: float) -> list[dict]:
     up = km / 111
@@ -53,7 +53,7 @@ def find_nearby(kind: str, lat: float, lng: float, km: float) -> list[dict]:
     query = {
         "q": kind,
         "limit": 40,
-        "bounded": 1,  # Nothing outside the box.
+        "bounded": 1,  # Only inside the box
         "viewbox": ",".join(f"{side:.4f}" for side in box),
     }
     return [

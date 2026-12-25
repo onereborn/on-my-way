@@ -1,8 +1,7 @@
 import os
 from pathlib import Path
 
-# Your PC keeps its settings in this file. Git ignores it, so they stay private.
-# A hosting site has its own page for them, and hands them to Python as it starts.
+# Not in Git
 SETTINGS_FILE = Path(__file__).parent.parent / ".env.local"
 
 
@@ -20,5 +19,5 @@ def get_setting(name: str) -> str:
 
 
 def is_online() -> bool:
-    # Set ONLINE=yes on the hosting site, and leave it out on your PC.
+    # ONLINE=yes on the host
     return get_setting("ONLINE").lower() in ("yes", "true", "1")

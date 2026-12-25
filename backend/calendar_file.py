@@ -1,4 +1,4 @@
-# Reads calendar files (.ics), which most schools and calendar apps let you download.
+# Reads .ics files
 import hashlib
 import re
 from collections.abc import Iterator
@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 DAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
 MOST_EVENTS = 2000
 
-# Every line looks like DTSTART;TZID=Europe/London:20270112T090000
+# e.g. DTSTART;TZID=Europe/London:20270112T090000
 LINE = re.compile(r'([A-Za-z0-9-]+)((?:;(?:[^":]|"[^"]*")*)?):(.*)')
 
 
@@ -30,20 +30,18 @@ class Time(NamedTuple):
 
 class Result(NamedTuple):
     events: list[dict]
-    finished: int  # How many are already over.
-    left_out: int  # How many are all day, or make no sense.
-    check: list[str]  # The names of any that repeat in a way we can't work out.
+    finished: int
+    left_out: int  # All day or invalid
+    check: list[str]  # Titles with repeat rules we don't support
 
-
-# ---------- Reading the file ----------
 
 def split_events(text: str) -> tuple[list[dict[str, list[Line]]], str]:
     if "BEGIN:VCALENDAR" not in text.upper():
         raise CalendarFileError("That isn't a calendar file. Its name should end in .ics")
     events = []
     zone = ""
-    inside = []  # An event can have other things inside it, like alarms.
-    # Long lines carry on after a line break and a space, so join them up first.
+    inside = []  # Skip nested blocks like alarms
+    # Unfold long lines
     for text_line in re.split(r"[\r\n]+", re.sub(r"(\r\n|\r|\n)[ \t]", "", text)):
         match = LINE.fullmatch(text_line)
         if match is None:
@@ -68,7 +66,7 @@ def split_events(text: str) -> tuple[list[dict[str, list[Line]]], str]:
 def read_words(event: dict[str, list[Line]], name: str, otherwise: str) -> str:
     if name not in event:
         return otherwise
-    # Commas and new lines are written as \, and \n
+    # Unescape commas and new lines
     words = re.sub(
         r"\\(.)", lambda found: " " if found[1] in "nN" else found[1], event[name][0].value
     )
@@ -88,7 +86,7 @@ def read_time(line: Line) -> Time:
 
 
 def read_times(event: dict[str, list[Line]], name: str) -> list[Time]:
-    # These can have several times on one line. A time with a slash is a start and an end.
+    # Can hold several times, or a start and end with a slash
     return [
         read_time(Line(line.options, value.partition("/")[0].strip()))
         for line in event.get(name, [])
@@ -104,7 +102,7 @@ def read_length(event: dict[str, list[Line]], start: Time, zone: ZoneInfo | None
         else:
             length = to_local(end, zone) - to_local(start, zone)
     elif "DURATION" in event:
-        # Like PT1H30M, or P1D for a day.
+        # e.g. PT1H30M or P1D
         found = re.fullmatch(
             r"\+?P(?:(\d{1,4})W)?(?:(\d{1,4})D)?(?:T(?:(\d{1,4})H)?(?:(\d{1,4})M)?(?:(\d{1,4})S)?)?",
             event["DURATION"][0].value.upper(),
@@ -127,8 +125,6 @@ def read_spot(event: dict[str, list[Line]]) -> tuple[float, float] | None:
     return (lat, lng) if -90 <= lat <= 90 and -180 <= lng <= 180 else None
 
 
-# ---------- Time zones ----------
-
 def find_zone(name: str) -> ZoneInfo | None:
     try:
         return ZoneInfo(name)
@@ -137,7 +133,7 @@ def find_zone(name: str) -> ZoneInfo | None:
 
 
 def to_local(time: Time, zone: ZoneInfo | None) -> datetime:
-    # Most times are already what the clock on the wall says, so leave those alone.
+    # Already local time
     if not time.is_utc:
         return time.at
     if zone is None:
@@ -145,10 +141,8 @@ def to_local(time: Time, zone: ZoneInfo | None) -> datetime:
     return time.at.replace(tzinfo=timezone.utc).astimezone(zone).replace(tzinfo=None)
 
 
-# ---------- Repeats ----------
-
 def read_rule(event: dict[str, list[Line]]) -> dict[str, str] | None:
-    # Like FREQ=WEEKLY;BYDAY=MO,WE;COUNT=20. None means it's one we can't work out.
+    # e.g. FREQ=WEEKLY;BYDAY=MO,WE;COUNT=20
     if len(event["RRULE"]) > 1:
         return None
     pairs = (part.partition("=") for part in event["RRULE"][0].value.upper().split(";") if part)
@@ -184,7 +178,7 @@ def repeat(
         begin = start
         steps = [0]
 
-    # Skip the years that are already over, unless we have to count them.
+    # Skip past years unless COUNT needs them
     turn = 0 if count else max(0, (first_day - begin.date()) // jump)
     made = 1
     while True:
@@ -199,8 +193,6 @@ def repeat(
         turn += 1
 
 
-# ---------- Putting it together ----------
-
 def list_starts(
     event: dict[str, list[Line]], start: Time, zone: ZoneInfo | None, first_day: date, last_day: date
 ) -> tuple[set[datetime], bool]:
@@ -209,7 +201,7 @@ def list_starts(
     if "RRULE" in event and "RECURRENCE-ID" not in event:
         rule = read_rule(event)
         years_ago = first_day - start.at.date() > timedelta(days=1100)
-        if rule is None or ("COUNT" in rule and years_ago):  # Counting that far takes too long.
+        if rule is None or ("COUNT" in rule and years_ago):
             understood = False
         else:
             until = datetime(last_day.year, last_day.month, last_day.day, 23, 59)
@@ -218,7 +210,7 @@ def list_starts(
                 if last.all_day:
                     last = Time(last.at + timedelta(hours=23, minutes=59))
                 until = min(until, last.at if start.is_utc else to_local(last, zone))
-            # A day early, because changing the time zone can change the day.
+            # One day early, in case the time zone changes the date
             early = first_day - timedelta(days=1)
             starts |= {
                 at for at in repeat(start.at, rule, until, first_day) if at.date() >= early
@@ -229,7 +221,7 @@ def list_starts(
 
 def read_calendar(text: str, zone_name: str, first_day: date, last_day: date) -> Result:
     file_events, file_zone = split_events(text)
-    # Times in UTC need the school's time zone. If the file doesn't say, use the person's own.
+    # UTC times need a time zone: the file's, or the user's
     calendar_zone = find_zone(zone_name)
     if file_zone.upper() not in ("UTC", "ETC/UTC", "GMT"):
         calendar_zone = find_zone(file_zone) or calendar_zone
@@ -238,7 +230,7 @@ def read_calendar(text: str, zone_name: str, first_day: date, last_day: date) ->
         named = re.search(r';TZID="?([^";]+)', event["DTSTART"][0].options, re.IGNORECASE)
         return (named and find_zone(named[1])) or calendar_zone
 
-    # When one week is moved or cancelled, it's in the file by itself, so skip the usual one.
+    # Moved or cancelled weeks have their own entry
     moved = {}
     for event in file_events:
         if "RECURRENCE-ID" in event and "UID" in event and "DTSTART" in event:
@@ -282,7 +274,7 @@ def read_calendar(text: str, zone_name: str, first_day: date, last_day: date) ->
         if not starts:
             finished += 1
         for at in starts:
-            # The same every time, so uploading a file twice doesn't add everything twice.
+            # Same id every time, so a file can't be added twice
             file_id = hashlib.sha256(f"{uid} {usual or at}".encode()).hexdigest()[:32]
             events[file_id] = {
                 "fileId": file_id,

@@ -30,7 +30,7 @@ class ChangeUsername(BaseModel):
 
 
 class ChangePassword(BaseModel):
-    password: Password  # The one they have now.
+    password: Password
     newPassword: NewPassword
 
 
@@ -48,10 +48,7 @@ class DeleteAccount(BaseModel):
     password: Password
 
 
-# ---------- Helpers ----------
-
 def check_password(user: dict, password: str):
-    # Ask again before anything important, in case they left their account open somewhere.
     use_login_try(user["email"])
     with closing(connect()) as db, db:
         row = db.execute(
@@ -60,12 +57,10 @@ def check_password(user: dict, password: str):
         if row is None or not hmac.compare_digest(
             hash_password(password, row["salt"]), row["passwordHash"]
         ):
-            # Not 401, because they're still logged in.
+            # Not 401, they're still logged in
             raise HTTPException(status_code=403, detail="That password is wrong")
         forget_login_tries(db, user["email"])
 
-
-# ---------- Addresses the website can call ----------
 
 @router.put("/api/me/username")
 def change_username(change: ChangeUsername, user: CurrentUser):
@@ -79,7 +74,7 @@ def change_username(change: ChangeUsername, user: CurrentUser):
     return {**user, "username": change.username}
 
 
-# This device stays logged in, and all their others are logged out.
+# Log out other devices
 @router.put("/api/me/password")
 def change_password(change: ChangePassword, user: CurrentUser, response: Response):
     check_password(user, change.password)
@@ -87,7 +82,7 @@ def change_password(change: ChangePassword, user: CurrentUser, response: Respons
     return user
 
 
-# Changing your email takes two steps. This one sends a code to the new address.
+# Step 1: send a code to the new address
 @router.post("/api/me/email/send", status_code=204)
 def send_email_code(new: NewEmail, user: CurrentUser):
     check_password(user, new.password)
@@ -102,7 +97,7 @@ def send_email_code(new: NewEmail, user: CurrentUser):
     send_code({**user, "email": new.email}, "change")
 
 
-# This one changes it, if they have the code. Until then the old email still works.
+# Step 2: change it
 @router.put("/api/me/email")
 def change_email(change: ChangeEmail, user: CurrentUser):
     if not check_code(user["id"], change.email, "change", change.code):
@@ -118,7 +113,6 @@ def change_email(change: ChangeEmail, user: CurrentUser):
     return {**user, "email": change.email, "verified": True}
 
 
-# Deletes everything about them for good.
 @router.post("/api/me/delete", status_code=204)
 def delete_account(request: DeleteAccount, user: CurrentUser, response: Response):
     check_password(user, request.password)
@@ -141,6 +135,6 @@ def delete_account(request: DeleteAccount, user: CurrentUser, response: Response
             (user["id"],),
         )
         db.execute("DELETE FROM users WHERE id = ?", (user["id"],))
-        # Their events are gone, so take them out of the calendars of anyone who was going.
+        # Remove their events from guests' calendars
         tidy_invites(db)
     response.delete_cookie("session", **cookie_rules())

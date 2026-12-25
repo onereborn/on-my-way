@@ -1,4 +1,3 @@
-# A link for an event, so anyone who opens it can join, even if they aren't friends with the host.
 import secrets
 import sqlite3
 import string
@@ -14,17 +13,15 @@ from invites import add_copy, check_host, list_weeks
 
 router = APIRouter()
 
-MOST_GUESTS = 200  # Only for joining with a link. The host can still invite more.
-LETTERS = string.ascii_letters + string.digits  # Chat apps can cut off anything else at the end.
+MOST_GUESTS = 200  # Only for joining by link
+LETTERS = string.ascii_letters + string.digits  # Some apps cut symbols off the end of a link
 
 
 class JoinEvent(BaseModel):
-    everyWeek: bool = False  # For a repeating event, joins every week after this one too.
+    everyWeek: bool = False  # Later weeks too
 
 
-# ---------- Helpers ----------
-
-# The event the link is for. It looks broken to anyone the host has blocked.
+# 404 if the host blocked them
 def find_link(db: sqlite3.Connection, code: str, user: dict | None) -> sqlite3.Row:
     event = db.execute(
         """
@@ -43,7 +40,7 @@ def get_code(db: sqlite3.Connection, event_id: str) -> str | None:
     return link and link["code"]
 
 
-# Why someone can't join, or None if they can.
+# Why they can't join, or None
 def find_problem(db: sqlite3.Connection, event_id: str, user_id: str) -> str | None:
     ids = (event_id, user_id)
     if db.execute(
@@ -51,14 +48,11 @@ def find_problem(db: sqlite3.Connection, event_id: str, user_id: str) -> str | N
     ).fetchone():
         return "You can't join this event"
     if db.execute("SELECT 1 FROM invites WHERE eventId = ? AND userId = ?", ids).fetchone():
-        return None  # Already on the list, so there's room.
+        return None  # Already invited
     guests = db.execute("SELECT count(*) FROM invites WHERE eventId = ?", (event_id,)).fetchone()
     return "This event is full" if guests[0] >= MOST_GUESTS else None
 
 
-# ---------- Addresses the website can call ----------
-
-# The code is null when there's no link.
 @router.get("/api/events/{event_id}/link")
 def get_link(event_id: str, user: CurrentUser):
     with closing(connect()) as db:
@@ -66,7 +60,6 @@ def get_link(event_id: str, user: CurrentUser):
         return {"code": get_code(db, event_id)}
 
 
-# Turns the link on. If it's on already, this gives the same one.
 @router.post("/api/events/{event_id}/link")
 def make_link(event_id: str, user: CurrentUser):
     code = "".join(secrets.choice(LETTERS) for _ in range(12))
@@ -78,7 +71,6 @@ def make_link(event_id: str, user: CurrentUser):
         return {"code": get_code(db, event_id)}
 
 
-# Turns it off for good. Anyone who's joined stays, and turning it on again makes a new one.
 @router.delete("/api/events/{event_id}/link", status_code=204)
 def delete_link(event_id: str, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -86,8 +78,7 @@ def delete_link(event_id: str, user: CurrentUser):
         db.execute("DELETE FROM eventLinks WHERE eventId = ?", (event_id,))
 
 
-# What the link is for. This works without logging in, so never add the guests, the notes or the
-# exact spot.
+# No login here, so no guests, notes or exact spot
 @router.get("/api/links/{code}")
 def open_link(code: str, user: MaybeUser):
     with closing(connect()) as db:
@@ -99,22 +90,21 @@ def open_link(code: str, user: MaybeUser):
         ).fetchone()
         names = ("title", "place", "start", "end", "type")
         return {
-            "answer": invite and invite["answer"],  # Null if they aren't on the list yet.
+            "answer": invite and invite["answer"],
             "host": to_person(host, get_status(db, user["id"], host["id"]) if user else "none"),
             "event": {name: event[name] for name in names if event[name] is not None},
             "repeats": event["seriesId"] is not None,
         }
 
 
-# Puts the event in their calendar, and answers with its id there.
 @router.post("/api/links/{code}/join")
 def join_event(code: str, join: JoinEvent, user: CurrentUser):
-    # Makes it harder to fill up an event with fake accounts.
+    # Slows down fake accounts
     if not user["verified"]:
         raise HTTPException(status_code=403, detail="Confirm your email before joining")
 
     with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")  # So lots of people joining at once can't go over the limit.
+        db.execute("BEGIN IMMEDIATE")  # keeps to the guest limit
         event = find_link(db, code, user)
         event_id = event["id"]
         if event["userId"] == user["id"]:

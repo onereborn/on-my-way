@@ -1,5 +1,3 @@
-# Finds places to meet that are about the same trip for everyone. Nobody has to join in, and
-# nobody sees where anyone else is coming from.
 import math
 import sqlite3
 from contextlib import closing
@@ -22,16 +20,15 @@ from ways import get_meters, to_stop
 router = APIRouter()
 
 Kind = Literal["cafe", "restaurant", "library", "park", "cinema"]
-Spot = tuple[float, float]  # Latitude, then longitude.
+Spot = tuple[float, float]  # lat, lng
 
-# A guess at how long a trip takes, for finding the middle: minutes for each km in a straight
-# line, plus parking or waiting for a bus.
+# Rough minutes per km, plus parking or waiting
 GUESSES = {"walk": (16, 0), "bike": (5, 0), "drive": (3, 5), "transit": (6, 10)}
-TOO_FAR = 180  # Minutes.
+TOO_FAR = 180  # Minutes
 MOST_PEOPLE = 20
-MOST_CHOICES = 15  # Only look up real trips to the closest ones.
+MOST_CHOICES = 15
 MOST_ANSWERS = 5
-MOST_BUS_SEARCHES = 12  # There's a daily limit. See transit.py.
+MOST_BUS_SEARCHES = 12  # Bus searches are limited
 
 
 class Start(BaseModel):
@@ -40,9 +37,7 @@ class Start(BaseModel):
     mode: TravelMode = "walk"
 
 
-# ---------- Helpers ----------
-
-# Everyone who's said where they're coming from, unless they aren't invited any more or can't go.
+# Current guests only
 def list_starts(db: sqlite3.Connection, event_id: str) -> list[sqlite3.Row]:
     return db.execute(
         """
@@ -66,7 +61,7 @@ def guess_minutes(start: sqlite3.Row, spot: Spot) -> float:
     return get_meters((start["lat"], start["lng"]), spot) / 1000 * each_km + extra
 
 
-# Starts in the middle, and keeps moving towards whoever has the longest trip.
+# Start in the middle and move towards the longest trip
 def find_middle(starts: list[sqlite3.Row]) -> Spot:
     lat = sum(start["lat"] for start in starts) / len(starts)
     lng = sum(start["lng"] for start in starts) / len(starts)
@@ -77,7 +72,7 @@ def find_middle(starts: list[sqlite3.Row]) -> Spot:
     return round(lat, 3), round(lng, 3)
 
 
-# How many minutes each person takes to get to each place. None if they can't.
+# None if they can't get there
 def list_minutes(
     starts: list[sqlite3.Row], places: list[dict], arrive_by: datetime
 ) -> list[list[int | None]]:
@@ -113,9 +108,6 @@ def find_bus_minutes(start: Spot, place: dict, arrive_by: datetime) -> int | Non
     return int((datetime.fromisoformat(journey["arriveAt"]) - leave).total_seconds() // 60)
 
 
-# ---------- Addresses the website can call ----------
-
-# Who's said where they're coming from, but not where that is. "mine" is null if you haven't.
 @router.get("/api/events/{event_id}/meet")
 def get_meet(event_id: str, user: CurrentUser):
     with closing(connect()) as db:
@@ -136,8 +128,7 @@ def get_meet(event_id: str, user: CurrentUser):
         }
 
 
-# Say where you're coming from and how. It's rounded to about 1 km before it's saved, so a place
-# in the middle can't give away exactly where someone lives.
+# Rounded to about 1 km for privacy
 @router.put("/api/events/{event_id}/meet/mine", status_code=204)
 def set_my_start(event_id: str, start: Start, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -150,7 +141,7 @@ def set_my_start(event_id: str, start: Start, user: CurrentUser):
             "INSERT OR REPLACE INTO meetStarts VALUES (?, ?, ?, ?, ?)",
             (shared_id, user["id"], round(start.lat, 2), round(start.lng, 2), start.mode),
         )
-        # Nobody needs these once the event is over.
+        # Not needed after the event
         yesterday = (date.today() - timedelta(days=1)).isoformat()
         db.execute(
             "DELETE FROM meetStarts WHERE eventId IN (SELECT id FROM events WHERE start < ?)",
@@ -167,8 +158,7 @@ def delete_my_start(event_id: str, user: CurrentUser):
         )
 
 
-# Up to five places, fairest first. "minutes" is your own trip and "longest" is the longest
-# anyone has. Never add anyone else's, as a few of those would show where they live.
+# Only your own time and the longest, so nobody's address can be worked out
 @router.get("/api/events/{event_id}/meet/places")
 def list_places(event_id: str, user: CurrentUser, kind: Kind = "cafe"):
     with closing(connect()) as db:
@@ -205,7 +195,7 @@ def list_places(event_id: str, user: CurrentUser, kind: Kind = "cafe"):
         trips = [person[number] for person in minutes]
         if None in trips:
             continue
-        # A long trip is worse if someone else has a short one.
+        # Prefer similar trip times
         order = max(trips) + (max(trips) - min(trips))
         mine = trips[ids.index(user["id"])]
         answers.append((order, number, {**place, "minutes": mine, "longest": max(trips)}))

@@ -1,4 +1,3 @@
-# Warns people who are walking or biking if it's going to rain on the way.
 import json
 import time
 from datetime import timedelta
@@ -14,12 +13,12 @@ from routes import USER_AGENT, TravelMode
 
 router = APIRouter()
 
-# Free for up to 10,000 requests a day, as long as the website links to https://open-meteo.com/
+# 10,000 free requests a day, needs a link to https://open-meteo.com/
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-KEEP_FOR = 30 * 60  # Seconds.
+KEEP_FOR = 30 * 60  # Seconds
 WAIT_AFTER_ERROR = 60
 
-MIGHT_RAIN = 40  # Percent. Anything less isn't worth a warning.
+MIGHT_RAIN = 40  # Percent
 WILL_RAIN = 70
 ADVICE = {
     "walk": {"rain": "take a coat", "snow": "wrap up and watch your step"},
@@ -29,16 +28,15 @@ ADVICE = {
 HOUR = timedelta(hours=1)
 
 forecast_lock = Lock()
-forecasts = {}  # When we asked and what it said, for each spot.
+forecasts = {}  # spot: (time asked, forecast)
 broken_until = 0.0
 
 
-# The chance of rain and how much snow, for the hour before each time. Times are in the spot's
-# own time zone, and it goes about two weeks ahead.
+# Each value covers the hour before, in local time
 def get_forecast(lat: float, lng: float) -> dict[str, tuple[int, float]]:
     global broken_until
 
-    # The weather's the same a few km away, so only say roughly where they are.
+    # Rounded, the exact spot isn't needed
     spot = (round(lat, 1), round(lng, 1))
     with forecast_lock:
         now = time.monotonic()
@@ -77,8 +75,6 @@ def get_forecast(lat: float, lng: float) -> dict[str, tuple[int, float]]:
         return forecast
 
 
-# Send where and when they're setting off, and when they'll arrive. The warning is null if they
-# don't need one, and so is the chance if it's too far ahead to know.
 @router.get("/api/rain")
 def get_rain(
     user: CurrentUser,
@@ -97,7 +93,7 @@ def get_rain(
     except OSError:
         raise HTTPException(status_code=502, detail="The weather isn't working right now")
 
-    # Leaving at 8:20 and arriving at 8:45 is in the hour before 9:00.
+    # 8:20 to 8:45 is in the 9:00 value
     hour = leave.replace(minute=0, second=0, microsecond=0) + HOUR
     hours = [hour.isoformat(timespec="minutes")]
     while hour < arrive:

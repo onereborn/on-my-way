@@ -44,7 +44,7 @@ create_table()
 
 
 def hash_code(code: str, user_id: str, email: str) -> bytes:
-    # The email is part of it, so a code only works for the address it was sent to.
+    # Ties the code to this email
     return hashlib.scrypt(code.encode(), salt=f"{user_id} {email}".encode(), n=2**14, r=8, p=5)
 
 
@@ -52,7 +52,7 @@ def send_code(user: dict, purpose: Purpose):
     code = f"{secrets.randbelow(1_000_000):06}"
     now = int(time.time())
     with closing(connect()) as db, db:
-        # A new code replaces the old one, but only once a minute.
+        # One new code a minute at most
         saved = db.execute(
             """
             INSERT INTO codes (userId, purpose, codeHash, sentAt, expires, triesLeft)
@@ -88,7 +88,6 @@ def send_code(user: dict, purpose: Purpose):
 
 
 def send_code_later(user: dict, purpose: Purpose):
-    # Runs after the website has had its answer, so there's nobody to show an error to.
     try:
         send_code(user, purpose)
     except HTTPException as error:
@@ -97,7 +96,7 @@ def send_code_later(user: dict, purpose: Purpose):
 
 def check_code(user_id: str, email: str, purpose: Purpose, code: str) -> bool:
     with closing(connect()) as db, db:
-        # Use up a try before checking, so lots of guesses at once don't get extra tries.
+        # Count the try first, so parallel guesses don't get extra
         row = db.execute(
             """
             UPDATE codes SET triesLeft = triesLeft - 1
@@ -111,7 +110,7 @@ def check_code(user_id: str, email: str, purpose: Purpose, code: str) -> bool:
     if row is None or not hmac.compare_digest(code_hash, row["codeHash"]):
         return False
 
-    # Each code only works once.
+    # One use only
     with closing(connect()) as db, db:
         db.execute("DELETE FROM codes WHERE userId = ? AND purpose = ?", (user_id, purpose))
     return True

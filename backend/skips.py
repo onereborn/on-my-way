@@ -1,4 +1,3 @@
-# Weeks of repeating events that are off, like half term. They stay saved, so they can come back.
 from contextlib import closing
 from datetime import date
 
@@ -14,8 +13,8 @@ router = APIRouter()
 class SkipWeeks(BaseModel):
     firstDay: date
     lastDay: date
-    seriesId: str | None = None  # Leave it out for every weekly class.
-    skip: bool = True  # False brings them back.
+    seriesId: str | None = None  # None = every class
+    skip: bool = True  # False brings them back
 
     @model_validator(mode="after")
     def check_days(self):
@@ -24,7 +23,6 @@ class SkipWeeks(BaseModel):
         return self
 
 
-# The weeks you've skipped. None of the other addresses include them.
 @router.get("/api/skips")
 def list_skips(user: CurrentUser):
     with closing(connect()) as db:
@@ -40,7 +38,6 @@ def list_skips(user: CurrentUser):
     ]
 
 
-# Skips every week that starts on these days, or brings it back. Says how many that was.
 @router.put("/api/skips")
 def skip_weeks(weeks: SkipWeeks, user: CurrentUser):
     values = {
@@ -67,7 +64,7 @@ def skip_weeks(weeks: SkipWeeks, user: CurrentUser):
             """,
             values,
         ).rowcount
-        # Everyone who said yes to an invite has a copy, so skip those too.
+        # Guests' copies too
         db.execute(
             """
             UPDATE events SET skipped = (

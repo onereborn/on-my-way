@@ -1,6 +1,4 @@
-# "On my way" and "Running late", for everyone going to an event. Nobody sees anything until you
-# press one of them. Never add where someone is or when they set off, as that gives away where
-# they live.
+# No locations or leaving times here, they give away where someone lives
 import sqlite3
 from contextlib import closing
 from typing import Literal
@@ -17,8 +15,8 @@ router = APIRouter()
 
 
 class Update(BaseModel):
-    status: Literal["onTheWay", "late", "arrived"] | None  # Null takes it back.
-    minutesLate: int | None = Field(default=None, ge=1, le=600)  # Only for "late".
+    status: Literal["onTheWay", "late", "arrived"] | None  # None clears it
+    minutesLate: int | None = Field(default=None, ge=1, le=600)
 
     @model_validator(mode="after")
     def check_minutes(self):
@@ -27,12 +25,9 @@ class Update(BaseModel):
         return self
 
 
-# ---------- Database ----------
-
 def create_table():
     with closing(connect()) as db, db:
-        # eventId is always the host's event, not a guest's copy. If the event moves to another
-        # time, eventStart doesn't match any more, so old updates stop showing.
+        # eventId is the host's event. Updates are ignored if its start changes
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS updates (
@@ -51,9 +46,7 @@ def create_table():
 create_table()
 
 
-# ---------- Helpers ----------
-
-# Everyone going, with the host first. Leaves out anyone who's blocked the person looking.
+# Host first
 def list_going(db: sqlite3.Connection, event_id: str, user_id: str) -> list[sqlite3.Row]:
     return db.execute(
         """
@@ -77,17 +70,16 @@ def find_event_going_to(db: sqlite3.Connection, event_id: str, user_id: str) -> 
     return shared_id
 
 
-# Keeps an update right after they've pressed the button. See progress.py.
 def follow_update(event: sqlite3.Row, user_id: str, status: str, minutes_late: int):
     if minutes_late and status in ("onTheWay", "leaveNow"):
         new = ("late", minutes_late)
     elif status in ("onTheWay", "arrived"):
         new = (status, None)
     else:
-        return  # It's not time to leave yet, so leave it as it is.
+        return  # Not time to leave yet
 
     with closing(connect()) as db, db:
-        # If they said how late they'd be, believe them until they get there.
+        # Keep what they typed until they arrive
         db.execute(
             """
             UPDATE updates SET status = ?1, minutesLate = ?2
@@ -98,9 +90,6 @@ def follow_update(event: sqlite3.Row, user_id: str, status: str, minutes_late: i
         )
 
 
-# ---------- Addresses the website can call ----------
-
-# Everyone going, and what they've said. The update is null if they haven't said anything.
 @router.get("/api/events/{event_id}/updates")
 def list_updates(event_id: str, user: CurrentUser):
     with closing(connect()) as db:

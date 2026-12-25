@@ -8,7 +8,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 RoadMode = Literal["walk", "bike", "drive"]
-TravelMode = Literal["walk", "bike", "drive", "transit"]  # See transit.py for buses and trains.
+TravelMode = Literal["walk", "bike", "drive", "transit"]
 
 ROUTE_URL = "https://routing.openstreetmap.de/routed-{mode}/route/v1/driving/{stops}"
 TIMES_URL = "https://routing.openstreetmap.de/routed-{mode}/table/v1/driving/{stops}"
@@ -20,11 +20,11 @@ route_lock = Lock()
 last_request = 0.0
 
 
-# Answers with None if there's no way to get there.
+# None if there's no route
 def ask(url: str) -> dict | None:
     global last_request
 
-    # The free service allows one request per second, so wait our turn.
+    # Max one request a second
     with route_lock:
         time.sleep(max(0, last_request + 1 - time.monotonic()))
         request = Request(url, headers={"User-Agent": USER_AGENT})
@@ -39,8 +39,7 @@ def ask(url: str) -> dict | None:
             last_request = time.monotonic()
 
 
-# Places are text, like "-0.12770,51.53000". The fastest way comes first, and the list is empty
-# if there's no way to get there. "through" is a spot to go through on the way.
+# Stops are "lng,lat"
 @lru_cache(maxsize=200)
 def find_routes(
     start: str, end: str, mode: str, through: str = "", other_ways: bool = False
@@ -51,13 +50,13 @@ def find_routes(
     if other_ways:
         url += "&alternatives=3"
     if other_ways or through:
-        url += "&steps=true"  # Adds the names of the main roads.
+        url += "&steps=true"  # For the road names
 
     data = ask(url)
     if data is None:
         return []
 
-    # The service jumps to the nearest road, so ignore answers that start or end far away.
+    # Snapped too far from the real place
     if any(point["distance"] > MAX_METERS_FROM_ROAD for point in data["waypoints"]):
         return []
 
@@ -72,7 +71,7 @@ def find_routes(
     ]
 
 
-# The minutes and km from each start to each end, or None if there's no way there.
+# (minutes, km) or None for each trip
 @lru_cache(maxsize=200)
 def find_times(
     starts: tuple[str, ...], ends: tuple[str, ...], mode: str
@@ -100,7 +99,7 @@ def find_times(
     ]
 
 
-# The main roads on the way, like "Gray's Inn Road, Jamaica Road", to tell two ways apart.
+# e.g. Gray's Inn Road, Jamaica Road
 def get_roads(route: dict) -> str:
     names = ", ".join(leg.get("summary", "") for leg in route.get("legs", [])).split(", ")
     return ", ".join(dict.fromkeys(name for name in names if name))

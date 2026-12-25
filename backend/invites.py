@@ -15,12 +15,9 @@ class SendInvites(BaseModel):
     usernames: list[str] = Field(min_length=1, max_length=100)
 
 
-# ---------- Database ----------
-
 def create_table():
     with closing(connect()) as db, db:
-        # Saying yes puts a copy of the event in their calendar (see hostEventId in main.py).
-        # The answer is waiting, accepted or declined.
+        # Accepting copies the event, linked by hostEventId
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS invites (
@@ -31,7 +28,6 @@ def create_table():
             )
             """
         )
-        # See links.py. An event can only have one link.
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS eventLinks (
@@ -40,7 +36,7 @@ def create_table():
             )
             """
         )
-        # Someone the host took off the list can't use the link to get back in.
+        # People the host removed can't rejoin by link
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS removedGuests (
@@ -50,7 +46,6 @@ def create_table():
             )
             """
         )
-        # See votes.py.
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS voteOptions (
@@ -74,7 +69,7 @@ def create_table():
             )
             """
         )
-        # See lifts.py. A driver has seats. Anyone else is after one, until they have a driver.
+        # seats > 0 means driving
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS lifts (
@@ -87,7 +82,7 @@ def create_table():
             )
             """
         )
-        # See meet.py. This is only ever roughly where they're coming from.
+        # Rounded locations only
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS meetStarts (
@@ -105,11 +100,8 @@ def create_table():
 create_table()
 
 
-# ---------- Helpers ----------
-
-# Run this after deleting any events.
+# Cleans up after events are deleted
 def tidy_invites(db: sqlite3.Connection):
-    # The event is gone, so take it out of the calendars of everyone who was going.
     db.execute(
         """
         DELETE FROM events
@@ -120,7 +112,7 @@ def tidy_invites(db: sqlite3.Connection):
     for table in tables:
         db.execute(f"DELETE FROM {table} WHERE eventId NOT IN (SELECT id FROM events)")
     db.execute("DELETE FROM votes WHERE optionId NOT IN (SELECT id FROM voteOptions)")
-    # Someone deleted their copy, so they aren't going any more.
+    # Deleted their copy, so not going
     db.execute(
         """
         UPDATE invites SET answer = 'declined'
@@ -130,7 +122,6 @@ def tidy_invites(db: sqlite3.Connection):
         )
         """
     )
-    # Nor do they need to say if they're running late (see updates.py).
     db.execute(
         """
         DELETE FROM updates WHERE NOT EXISTS (
@@ -154,8 +145,7 @@ def check_host(db: sqlite3.Connection, event_id: str, user_id: str):
 
 
 def find_shared_event(db: sqlite3.Connection, event_id: str, user_id: str) -> str:
-    # A guest's calendar has a copy of the event, so this finds the one the copy came from.
-    # Only the host and the people invited can see it.
+    # Finds the host's event from either copy
     event = db.execute(
         """
         SELECT id FROM events
@@ -174,7 +164,7 @@ def find_shared_event(db: sqlite3.Connection, event_id: str, user_id: str) -> st
 
 
 def list_guests(db: sqlite3.Connection, event_id: str, user_id: str) -> list[dict]:
-    # Leaves out anyone who's blocked the person looking.
+    # Hides people who blocked the viewer
     rows = db.execute(
         """
         SELECT users.*, invites.answer FROM invites JOIN users ON users.id = invites.userId
@@ -185,7 +175,6 @@ def list_guests(db: sqlite3.Connection, event_id: str, user_id: str) -> list[dic
         """,
         (event_id, user_id),
     ).fetchall()
-    # Guests might not know each other, so say how each one knows the person looking.
     return [
         {**to_person(row, get_status(db, user_id, row["id"])), "answer": row["answer"]}
         for row in rows
@@ -195,15 +184,14 @@ def list_guests(db: sqlite3.Connection, event_id: str, user_id: str) -> list[dic
 def add_invites(
     db: sqlite3.Connection, event_ids: list[str], host_id: str, usernames: list[str]
 ):
-    db.execute("BEGIN IMMEDIATE")  # So nobody can block them halfway through.
+    db.execute("BEGIN IMMEDIATE")  # avoids races
     friend_ids = find_friends(db, host_id, usernames)
     pairs = [(event_id, friend_id) for event_id in event_ids for friend_id in friend_ids]
-    # Someone who's already invited keeps their answer.
+    # Keeps existing answers
     db.executemany("INSERT OR IGNORE INTO invites (eventId, userId) VALUES (?, ?)", pairs)
     db.executemany("DELETE FROM removedGuests WHERE eventId = ? AND userId = ?", pairs)
 
 
-# Says whether they were invited.
 def remove_guest(db: sqlite3.Connection, event_id: str, user_id: str) -> bool:
     ids = (event_id, user_id)
     removed = db.execute("DELETE FROM invites WHERE eventId = ? AND userId = ?", ids).rowcount
@@ -225,7 +213,7 @@ def answer_invite(db: sqlite3.Connection, event_id: str, user_id: str, answer: s
 def change_event(db: sqlite3.Connection, event_id: str, changes: dict):
     columns = ", ".join(f'"{name}" = :{name}' for name in changes)
     db.execute(f"UPDATE events SET {columns} WHERE id = :id", {**changes, "id": event_id})
-    # Everyone who said yes to an invite has a copy, so change those too.
+    # Update guests' copies too
     db.execute(
         """
         UPDATE events
@@ -238,7 +226,7 @@ def change_event(db: sqlite3.Connection, event_id: str, changes: dict):
 
 
 def add_copy(db: sqlite3.Connection, event_id: str, user_id: str):
-    # Does nothing if they said yes before, as you can only have one copy each.
+    # Ignored if they already have a copy
     db.execute(
         """
         INSERT OR IGNORE INTO events
@@ -259,7 +247,7 @@ def delete_copy(db: sqlite3.Connection, event_id: str, user_id: str):
 
 
 def to_invite(row: sqlite3.Row, status: str) -> dict:
-    # Never add travel times here, as they give away where the other person lives.
+    # No travel times, they give away where the host lives
     names = ("id", "title", "place", "start", "end", "lat", "lng", "type", "seriesId", "notes")
     event = {name: row["event_" + name] for name in names}
     return {
@@ -270,7 +258,7 @@ def to_invite(row: sqlite3.Row, status: str) -> dict:
 
 
 def list_weeks(db: sqlite3.Connection, event_id: str) -> list[str]:
-    # This week of a repeating event and every week after it.
+    # This week and later ones
     rows = db.execute(
         """
         SELECT later.id FROM events AS this JOIN events AS later
@@ -296,9 +284,6 @@ def list_invited_weeks(db: sqlite3.Connection, event_id: str, user_id: str) -> l
     return [week for week in list_weeks(db, event_id) if week in invited]
 
 
-# ---------- Addresses the website can call ----------
-
-# The invites you've been sent, with your answers.
 @router.get("/api/invites")
 def list_invites(user: CurrentUser):
     with closing(connect()) as db:
@@ -316,7 +301,6 @@ def list_invites(user: CurrentUser):
             """,
             (user["id"],),
         ).fetchall()
-        # They might not be friends with the host, if they joined with a link.
         return [to_invite(row, get_status(db, user["id"], row["id"])) for row in rows]
 
 
@@ -327,7 +311,6 @@ def accept_invite(event_id: str, user: CurrentUser):
         add_copy(db, event_id, user["id"])
 
 
-# This works after saying yes too, and takes the event out of your calendar.
 @router.post("/api/invites/{event_id}/decline", status_code=204)
 def decline_invite(event_id: str, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -335,7 +318,7 @@ def decline_invite(event_id: str, user: CurrentUser):
         delete_copy(db, event_id, user["id"])
 
 
-# These two answer for this week and every week after it that you're invited to.
+# This week and later ones
 @router.post("/api/invites/{event_id}/series/accept", status_code=204)
 def accept_every_week(event_id: str, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -352,7 +335,6 @@ def decline_every_week(event_id: str, user: CurrentUser):
             delete_copy(db, week, user["id"])
 
 
-# Who's invited, with their answers. The host and everyone who's invited can see it.
 @router.get("/api/events/{event_id}/invites")
 def get_guests(event_id: str, user: CurrentUser):
     with closing(connect()) as db:
@@ -367,7 +349,6 @@ def send_invites(event_id: str, invites: SendInvites, user: CurrentUser):
         return list_guests(db, event_id, user["id"])
 
 
-# Invites them to this week and every week after it. Answers with the guest list for this week.
 @router.post("/api/events/{event_id}/series/invites", status_code=201)
 def invite_every_week(event_id: str, invites: SendInvites, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -385,7 +366,6 @@ def take_back_invite(event_id: str, username: str, user: CurrentUser):
             raise HTTPException(status_code=404, detail="They aren't invited")
 
 
-# Takes back their invites to this week and every week after it.
 @router.delete("/api/events/{event_id}/series/invites/{username}", status_code=204)
 def take_back_every_week(event_id: str, username: str, user: CurrentUser):
     with closing(connect()) as db, db:
