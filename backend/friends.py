@@ -125,8 +125,8 @@ def cut_ties(db: sqlite3.Connection, my_id: str, their_id: str) -> bool:
         groups = "(SELECT id FROM friendGroups WHERE userId = ?)"
         db.execute(f"DELETE FROM groupMembers WHERE friendId = ? AND groupId IN {groups}", ids)
         hosted = "(SELECT id FROM events WHERE userId = ?)"
-        db.execute(f"DELETE FROM invites WHERE userId = ? AND eventId IN {hosted}", ids)
-        db.execute(f"DELETE FROM updates WHERE userId = ? AND eventId IN {hosted}", ids)
+        for table in ("invites", "updates", "meetStarts"):
+            db.execute(f"DELETE FROM {table} WHERE userId = ? AND eventId IN {hosted}", ids)
         db.execute(f"DELETE FROM events WHERE userId = ? AND hostEventId IN {hosted}", ids)
     return removed == 1
 
