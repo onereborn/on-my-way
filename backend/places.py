@@ -1,4 +1,5 @@
 import json
+import math
 import time
 from functools import lru_cache
 from threading import Lock
@@ -16,28 +17,54 @@ search_lock = Lock()
 last_search = 0.0
 
 
-@lru_cache(maxsize=500)
-def search_places(text: str) -> list[dict]:
+def ask(query: dict) -> list[dict]:
     global last_search
 
     # The free service allows one search per second, so wait our turn.
     with search_lock:
         time.sleep(max(0, last_search + 1 - time.monotonic()))
-        query = urlencode({"q": text, "format": "jsonv2", "limit": 5})
-        request = Request(f"{SEARCH_URL}?{query}", headers={"User-Agent": USER_AGENT})
+        text = urlencode({**query, "format": "jsonv2"})
+        request = Request(f"{SEARCH_URL}?{text}", headers={"User-Agent": USER_AGENT})
         try:
             with urlopen(request, timeout=10) as response:
-                results = json.load(response)
+                return json.load(response)
         finally:
             last_search = time.monotonic()
 
+
+@lru_cache(maxsize=500)
+def search_places(text: str) -> list[dict]:
     return [
         {
             "name": result["display_name"],
             "lat": float(result["lat"]),
             "lng": float(result["lon"]),
         }
-        for result in results
+        for result in ask({"q": text, "limit": 5})
+    ]
+
+
+# Places of one kind, like cafes, up to this many km north, south, east or west of a spot.
+@lru_cache(maxsize=200)
+def find_nearby(kind: str, lat: float, lng: float, km: float) -> list[dict]:
+    up = km / 111
+    across = up / max(0.1, math.cos(math.radians(lat)))
+    box = (lng - across, lat + up, lng + across, lat - up)
+    query = {
+        "q": kind,
+        "limit": 40,
+        "bounded": 1,  # Nothing outside the box.
+        "viewbox": ",".join(f"{side:.4f}" for side in box),
+    }
+    return [
+        {
+            "name": result["name"],
+            "place": result["display_name"][:200],
+            "lat": float(result["lat"]),
+            "lng": float(result["lon"]),
+        }
+        for result in ask(query)
+        if result.get("name")
     ]
 
 

@@ -74,6 +74,19 @@ def create_table():
             )
             """
         )
+        # See meet.py. This is only ever roughly where they're coming from.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS meetStarts (
+                eventId TEXT NOT NULL,
+                userId TEXT NOT NULL,
+                lat REAL NOT NULL,
+                lng REAL NOT NULL,
+                mode TEXT NOT NULL,
+                PRIMARY KEY (eventId, userId)
+            )
+            """
+        )
 
 
 create_table()
@@ -90,7 +103,7 @@ def tidy_invites(db: sqlite3.Connection):
         WHERE hostEventId IS NOT NULL AND hostEventId NOT IN (SELECT id FROM events)
         """
     )
-    for table in ("invites", "eventLinks", "removedGuests", "voteOptions"):
+    for table in ("invites", "eventLinks", "removedGuests", "voteOptions", "meetStarts"):
         db.execute(f"DELETE FROM {table} WHERE eventId NOT IN (SELECT id FROM events)")
     db.execute("DELETE FROM votes WHERE optionId NOT IN (SELECT id FROM voteOptions)")
     # Someone deleted their copy, so they aren't going any more.
@@ -227,7 +240,8 @@ def add_copy(db: sqlite3.Connection, event_id: str, user_id: str):
 
 def delete_copy(db: sqlite3.Connection, event_id: str, user_id: str):
     db.execute("DELETE FROM events WHERE hostEventId = ? AND userId = ?", (event_id, user_id))
-    db.execute("DELETE FROM updates WHERE eventId = ? AND userId = ?", (event_id, user_id))
+    for table in ("updates", "meetStarts"):
+        db.execute(f"DELETE FROM {table} WHERE eventId = ? AND userId = ?", (event_id, user_id))
 
 
 def to_invite(row: sqlite3.Row, status: str) -> dict:
