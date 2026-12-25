@@ -74,6 +74,19 @@ def create_table():
             )
             """
         )
+        # See lifts.py. A driver has seats. Anyone else is after one, until they have a driver.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS lifts (
+                eventId TEXT NOT NULL,
+                userId TEXT NOT NULL,
+                seats INTEGER NOT NULL DEFAULT 0,
+                note TEXT,
+                driverId TEXT,
+                PRIMARY KEY (eventId, userId)
+            )
+            """
+        )
         # See meet.py. This is only ever roughly where they're coming from.
         db.execute(
             """
@@ -103,7 +116,8 @@ def tidy_invites(db: sqlite3.Connection):
         WHERE hostEventId IS NOT NULL AND hostEventId NOT IN (SELECT id FROM events)
         """
     )
-    for table in ("invites", "eventLinks", "removedGuests", "voteOptions", "meetStarts"):
+    tables = ("invites", "eventLinks", "removedGuests", "voteOptions", "meetStarts", "lifts")
+    for table in tables:
         db.execute(f"DELETE FROM {table} WHERE eventId NOT IN (SELECT id FROM events)")
     db.execute("DELETE FROM votes WHERE optionId NOT IN (SELECT id FROM voteOptions)")
     # Someone deleted their copy, so they aren't going any more.
@@ -240,7 +254,7 @@ def add_copy(db: sqlite3.Connection, event_id: str, user_id: str):
 
 def delete_copy(db: sqlite3.Connection, event_id: str, user_id: str):
     db.execute("DELETE FROM events WHERE hostEventId = ? AND userId = ?", (event_id, user_id))
-    for table in ("updates", "meetStarts"):
+    for table in ("updates", "meetStarts", "lifts"):
         db.execute(f"DELETE FROM {table} WHERE eventId = ? AND userId = ?", (event_id, user_id))
 
 
