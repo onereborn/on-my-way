@@ -168,7 +168,8 @@ def read_calendar_link(code: str):
         # Some events from before we checked the year can't be turned into UTC.
         events = db.execute(
             """
-            SELECT * FROM events WHERE userId = ? AND start >= '2000' AND start < '2100'
+            SELECT * FROM events
+            WHERE userId = ? AND start >= '2000' AND start < '2100' AND NOT skipped
             ORDER BY start
             """,
             (link["userId"],),

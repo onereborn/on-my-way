@@ -25,6 +25,7 @@ from my_account import router as my_account_router
 from places import router as places_router
 from progress import router as progress_router
 from routes import TravelMode
+from skips import router as skips_router
 from timetable import router as timetable_router
 from updates import router as updates_router
 from ways import get_my_route
@@ -44,6 +45,7 @@ app.include_router(links_router)
 app.include_router(my_account_router)
 app.include_router(places_router)
 app.include_router(progress_router)
+app.include_router(skips_router)
 app.include_router(timetable_router)
 app.include_router(updates_router)
 app.include_router(ways_router)
@@ -141,7 +143,8 @@ def create_table():
                 type TEXT NOT NULL DEFAULT 'other',
                 hostEventId TEXT,
                 fileId TEXT,
-                notes TEXT
+                notes TEXT,
+                skipped INTEGER NOT NULL DEFAULT 0
             )
             """
         )
@@ -157,6 +160,7 @@ def create_table():
             ("hostEventId", "TEXT"),  # The event this is a copy of, if you were invited to it.
             ("fileId", "TEXT"),  # Only for events that came from a calendar file.
             ("notes", "TEXT"),
+            ("skipped", "INTEGER NOT NULL DEFAULT 0"),  # See skips.py.
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
@@ -198,7 +202,7 @@ def to_event(row: sqlite3.Row) -> dict:
     return {
         name: value
         for name, value in dict(row).items()
-        if name not in ("userId", "fileId") and value is not None
+        if name not in ("userId", "fileId", "skipped") and value is not None
     }
 
 
@@ -351,7 +355,7 @@ def get_clashes(events: list[TimedEvent], user: MaybeUser, mode: TravelMode = "w
 def list_events(user: CurrentUser):
     with closing(connect()) as db:
         rows = db.execute(
-            f"{EVENTS_WITH_HOST} WHERE userId = ? ORDER BY start", (user["id"],)
+            f"{EVENTS_WITH_HOST} WHERE userId = ? AND NOT skipped ORDER BY start", (user["id"],)
         ).fetchall()
     return [to_event(row) for row in rows]
 
@@ -422,7 +426,7 @@ def list_friends_events(username: str, user: CurrentUser):
                         WHERE selectedFriends.userId = events.userId AND friendId = :me
                     )
                 ) AS shared
-            FROM events WHERE userId = :them ORDER BY start
+            FROM events WHERE userId = :them AND NOT skipped ORDER BY start
             """,
             {"me": user["id"], "them": person["id"]},
         ).fetchall()
@@ -516,7 +520,10 @@ def edit_series(event_id: str, event: NewEvent, user: CurrentUser):
             change_event(db, week["id"], changes)
 
         rows = db.execute(
-            "SELECT * FROM events WHERE seriesId = ? AND userId = ? ORDER BY start",
+            """
+            SELECT * FROM events WHERE seriesId = ? AND userId = ? AND NOT skipped
+            ORDER BY start
+            """,
             (old["seriesId"], user["id"]),
         ).fetchall()
     return [to_event(row) for row in rows]

@@ -27,7 +27,11 @@ class JoinEvent(BaseModel):
 # The event the link is for. It looks broken to anyone the host has blocked.
 def find_link(db: sqlite3.Connection, code: str, user: dict | None) -> sqlite3.Row:
     event = db.execute(
-        "SELECT * FROM events WHERE id = (SELECT eventId FROM eventLinks WHERE code = ?)", (code,)
+        """
+        SELECT * FROM events
+        WHERE id = (SELECT eventId FROM eventLinks WHERE code = ?) AND NOT skipped
+        """,
+        (code,),
     ).fetchone()
     if event is None or (user and has_blocked(db, event["userId"], user["id"])):
         raise HTTPException(status_code=404, detail="This link doesn't work any more")

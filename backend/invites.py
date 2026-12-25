@@ -176,9 +176,9 @@ def add_copy(db: sqlite3.Connection, event_id: str, user_id: str):
         """
         INSERT OR IGNORE INTO events
             (id, title, place, start, "end", travelMinutes, readyMinutes,
-            lat, lng, userId, type, hostEventId, notes)
+            lat, lng, userId, type, hostEventId, notes, skipped)
         SELECT lower(hex(randomblob(16))), title, place, start, "end", 0, 0,
-            lat, lng, ?, type, id, notes
+            lat, lng, ?, type, id, notes, skipped
         FROM events WHERE id = ?
         """,
         (user_id, event_id),
@@ -243,7 +243,7 @@ def list_invites(user: CurrentUser):
             FROM invites
             JOIN events ON events.id = invites.eventId
             JOIN users ON users.id = events.userId
-            WHERE invites.userId = ?
+            WHERE invites.userId = ? AND NOT events.skipped
             ORDER BY start
             """,
             (user["id"],),
