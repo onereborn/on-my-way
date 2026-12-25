@@ -7,7 +7,8 @@ from typing import Literal
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-TravelMode = Literal["walk", "bike", "drive"]
+RoadMode = Literal["walk", "bike", "drive"]
+TravelMode = Literal["walk", "bike", "drive", "transit"]  # See transit.py for buses and trains.
 
 ROUTE_URL = "https://routing.openstreetmap.de/routed-{mode}/route/v1/driving/{stops}"
 USER_AGENT = "student-calendar-hackathon-app/0.1"

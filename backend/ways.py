@@ -4,20 +4,22 @@ import json
 import math
 import sqlite3
 from contextlib import closing
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, NaiveDatetime, model_validator
 
 from accounts import CurrentUser, MaybeUser
 from database import connect
-from routes import TravelMode, find_routes
+from routes import RoadMode, TravelMode, find_routes
 from traffic import drive_minutes
+from transit import find_journeys, get_time_at, make_journey, make_step
 
 router = APIRouter()
 
 SAME_PLACE = 150  # Meters. A phone's location is never exactly the same twice.
 ON_THE_WAY = 100
+WALKABLE = 1000  # It's not worth getting a bus for less than this.
 MOST_PICKS = 50  # For each person.
 
 Spot = tuple[float, float]  # Latitude, then longitude.
@@ -34,7 +36,7 @@ class PickWay(BaseModel):
     fromLng: float = Field(ge=-180, le=180)
     toLat: float = Field(ge=-90, le=90)
     toLng: float = Field(ge=-180, le=180)
-    mode: TravelMode = "walk"
+    mode: RoadMode = "walk"  # Buses and trains change every day, so there's nothing to remember.
     id: str | None = None
     through: Through | None = None
     onlyOn: date | None = None  # Just for events on this day. Leave it out for every day.
@@ -171,6 +173,8 @@ def find_pick(
 
 
 def to_answer(route: dict, mode: str, arrive_by: NaiveDatetime | None) -> dict:
+    if mode == "transit":
+        return {name: value for name, value in route.items() if name != "roads"}
     minutes = route["minutes"]
     if mode == "drive":
         # The service only knows how long it takes with nobody else on the road.
@@ -194,6 +198,38 @@ def ask_for_routes(
     return routes
 
 
+# Ways to get there by bus or train, best first. "minutes" is how long before the event they have
+# to leave, as they might get there early. Without a time, it's how soon they'd be there if they
+# left now.
+def ask_for_journeys(
+    user: dict | None, start: Spot, end: Spot, when: datetime | None, arriving: bool = True
+) -> list[dict]:
+    if user is None:
+        raise HTTPException(status_code=401, detail="Log in to see bus and train times")
+    if when is None:
+        when, arriving = get_time_at(end), False
+
+    if get_meters(start, end) < WALKABLE:
+        walk = get_my_route(user, start, end, "walk", when)
+        length = timedelta(minutes=walk["minutes"])
+        leave, arrive = (when - length, when) if arriving else (when, when + length)
+        times = (leave.isoformat(timespec="minutes"), arrive.isoformat(timespec="minutes"))
+        journeys = [make_journey([make_step("walk", *times, walk["line"])])]
+    else:
+        journeys = find_journeys(start, end, when, arriving)
+
+    answers = []
+    for journey in journeys:
+        if arriving:
+            length = when - datetime.fromisoformat(journey["leaveAt"])
+        else:
+            length = datetime.fromisoformat(journey["arriveAt"]) - when
+        minutes = math.ceil(length.total_seconds() / 60)
+        km = round(get_length(journey["line"]) / 1000, 1)
+        answers.append({"minutes": minutes, "km": km, **journey})
+    return answers
+
+
 # The way they picked, or the fastest one. Without a user, it's always the fastest.
 def get_my_route(
     user: dict | None,
@@ -202,6 +238,8 @@ def get_my_route(
     mode: str,
     arrive_by: NaiveDatetime | None = None,
 ) -> dict:
+    if mode == "transit":
+        return to_answer(ask_for_journeys(user, start, end, arrive_by)[0], mode, arrive_by)
     pick, _ = find_pick(user, start, end, mode, arrive_by and arrive_by.date())
     return to_answer(pick or ask_for_routes(start, end, mode)[0], mode, arrive_by)
 
@@ -216,7 +254,8 @@ def get_route(
     toLat: float = Query(ge=-90, le=90),
     toLng: float = Query(ge=-180, le=180),
     mode: TravelMode = "walk",
-    arriveBy: NaiveDatetime | None = None,  # For the traffic, and picks for just one day.
+    # For the traffic, bus and train times, and picks for just one day.
+    arriveBy: NaiveDatetime | None = None,
 ):
     return get_my_route(user, (fromLat, fromLng), (toLat, toLng), mode, arriveBy)
 
@@ -234,7 +273,10 @@ def list_ways(
     arriveBy: NaiveDatetime | None = None,
 ):
     start, end = (fromLat, fromLng), (toLat, toLng)
-    routes = list(ask_for_routes(start, end, mode, other_ways=True))
+    if mode == "transit":
+        routes = ask_for_journeys(user, start, end, arriveBy)
+    else:
+        routes = list(ask_for_routes(start, end, mode, other_ways=True))
     pick, only_on = find_pick(user, start, end, mode, arriveBy and arriveBy.date())
 
     picked = 0
