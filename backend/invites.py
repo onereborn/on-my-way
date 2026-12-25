@@ -50,6 +50,30 @@ def create_table():
             )
             """
         )
+        # See votes.py.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS voteOptions (
+                id TEXT PRIMARY KEY,
+                eventId TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                start TEXT,
+                "end" TEXT,
+                place TEXT,
+                lat REAL,
+                lng REAL
+            )
+            """
+        )
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS votes (
+                optionId TEXT NOT NULL,
+                userId TEXT NOT NULL,
+                PRIMARY KEY (optionId, userId)
+            )
+            """
+        )
 
 
 create_table()
@@ -66,8 +90,9 @@ def tidy_invites(db: sqlite3.Connection):
         WHERE hostEventId IS NOT NULL AND hostEventId NOT IN (SELECT id FROM events)
         """
     )
-    for table in ("invites", "eventLinks", "removedGuests"):
+    for table in ("invites", "eventLinks", "removedGuests", "voteOptions"):
         db.execute(f"DELETE FROM {table} WHERE eventId NOT IN (SELECT id FROM events)")
+    db.execute("DELETE FROM votes WHERE optionId NOT IN (SELECT id FROM voteOptions)")
     # Someone deleted their copy, so they aren't going any more.
     db.execute(
         """
@@ -168,6 +193,21 @@ def answer_invite(db: sqlite3.Connection, event_id: str, user_id: str, answer: s
     ).rowcount
     if not changed:
         raise HTTPException(status_code=404, detail="That invite isn't there any more")
+
+
+def change_event(db: sqlite3.Connection, event_id: str, changes: dict):
+    columns = ", ".join(f'"{name}" = :{name}' for name in changes)
+    db.execute(f"UPDATE events SET {columns} WHERE id = :id", {**changes, "id": event_id})
+    # Everyone who said yes to an invite has a copy, so change those too.
+    db.execute(
+        """
+        UPDATE events
+        SET (title, place, start, "end", lat, lng, notes) =
+            (SELECT title, place, start, "end", lat, lng, notes FROM events WHERE id = ?1)
+        WHERE hostEventId = ?1
+        """,
+        (event_id,),
+    )
 
 
 def add_copy(db: sqlite3.Connection, event_id: str, user_id: str):

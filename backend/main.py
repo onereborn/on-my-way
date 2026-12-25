@@ -18,8 +18,8 @@ from free import router as free_router
 from friends import find_person, get_status
 from friends import router as friends_router
 from groups import router as groups_router
+from invites import change_event, tidy_invites
 from invites import router as invites_router
-from invites import tidy_invites
 from links import router as links_router
 from my_account import router as my_account_router
 from places import router as places_router
@@ -29,6 +29,7 @@ from routes import TravelMode
 from skips import router as skips_router
 from timetable import router as timetable_router
 from updates import router as updates_router
+from votes import router as votes_router
 from ways import get_my_route
 from ways import router as ways_router
 
@@ -50,6 +51,7 @@ app.include_router(rain_router)
 app.include_router(skips_router)
 app.include_router(timetable_router)
 app.include_router(updates_router)
+app.include_router(votes_router)
 app.include_router(ways_router)
 
 SharedWith = Literal["nobody", "friends", "selected"]
@@ -250,21 +252,6 @@ def to_changes(event: NewEvent) -> dict:
     if changes.get("notes") == "":
         changes["notes"] = None
     return changes
-
-
-def change_event(db: sqlite3.Connection, event_id: str, changes: dict):
-    columns = ", ".join(f'"{name}" = :{name}' for name in changes)
-    db.execute(f"UPDATE events SET {columns} WHERE id = :id", {**changes, "id": event_id})
-    # Everyone who said yes to an invite has a copy, so change those too.
-    db.execute(
-        """
-        UPDATE events
-        SET (title, place, start, "end", lat, lng, notes) =
-            (SELECT title, place, start, "end", lat, lng, notes FROM events WHERE id = ?1)
-        WHERE hostEventId = ?1
-        """,
-        (event_id,),
-    )
 
 
 create_table()
