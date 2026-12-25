@@ -17,18 +17,17 @@ def copy_database() -> bytes:
     with TemporaryDirectory() as folder:
         file = Path(folder) / "copy.db"
         with closing(connect()) as db, closing(sqlite3.connect(file)) as copy:
-            # Copies everything as it is at one moment, even if someone is saving an event.
+            # Safe to run while the database is in use
             db.backup(copy)
-            # Nobody needs old logins and codes back, so keep them out of the copy.
+            # Leave out logins and codes
             for table in ("sessions", "codes", "loginTries"):
                 copy.execute(f"DELETE FROM {table}")
             copy.commit()
-            copy.execute("VACUUM")  # Clears what was deleted out of the file too.
+            copy.execute("VACUUM")  # Removes deleted rows from the file too
         return file.read_bytes()
 
 
-# Everyone's emails and events are in here, so it needs a long secret key. With no key set,
-# it's switched off. Use download_backup.py instead of calling this yourself.
+# Off unless BACKUP_KEY is set
 @router.get("/api/backup", include_in_schema=False)
 def get_backup(key: Annotated[str, Header(alias="X-Backup-Key")] = ""):
     right_key = get_setting("BACKUP_KEY")

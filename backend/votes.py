@@ -1,4 +1,3 @@
-# Lets everyone invited vote on when or where an event should be. The host has the final say.
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -16,10 +15,10 @@ from invites import change_event, check_host, find_shared_event
 router = APIRouter()
 
 
-# A time, a place or both. Anything left out stays as it is on the event.
+# A time, a place or both
 class Option(BaseModel):
     start: NaiveDatetime | None = None
-    end: NaiveDatetime | None = None  # Leave it out to keep the event as long as it is now.
+    end: NaiveDatetime | None = None  # None = same length
     place: (
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
         | None
@@ -47,14 +46,12 @@ class StartVote(BaseModel):
 
 
 class MyVotes(BaseModel):
-    options: list[str] = Field(max_length=10)  # The ids of every option that works for them.
+    options: list[str] = Field(max_length=10)  # Option ids
 
 
 class PickOption(BaseModel):
     option: str
 
-
-# ---------- Helpers ----------
 
 def to_text(time: datetime | None) -> str | None:
     return time and time.isoformat(timespec="minutes")
@@ -74,7 +71,7 @@ def delete_vote(db: sqlite3.Connection, event_id: str) -> bool:
 
 
 def to_vote(db: sqlite3.Connection, event_id: str, user_id: str) -> dict:
-    # Someone who's been taken off the guest list doesn't count any more.
+    # Only count current guests
     rows = db.execute(
         """
         SELECT votes.optionId, users.*, EXISTS (
@@ -101,7 +98,7 @@ def to_vote(db: sqlite3.Connection, event_id: str, user_id: str) -> dict:
                 **{name: option[name] for name in names if option[name] is not None},
                 "votes": len(voters),
                 "mine": user_id in [voter["id"] for voter in voters],
-                # Leaves out anyone who's blocked the person looking.
+                # Hide people who blocked the viewer
                 "voters": [
                     to_person(voter, get_status(db, user_id, voter["id"]))
                     for voter in voters
@@ -112,20 +109,16 @@ def to_vote(db: sqlite3.Connection, event_id: str, user_id: str) -> dict:
     return {"options": options}
 
 
-# ---------- Addresses the website can call ----------
-
-# The options are empty when there's no vote.
 @router.get("/api/events/{event_id}/vote")
 def get_vote(event_id: str, user: CurrentUser):
     with closing(connect()) as db:
         return to_vote(db, find_shared_event(db, event_id, user["id"]), user["id"])
 
 
-# Starts a vote. If there's one already, this replaces it and everyone votes again.
 @router.put("/api/events/{event_id}/vote")
 def start_vote(event_id: str, vote: StartVote, user: CurrentUser):
     with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")  # So starting two at once doesn't mix them together.
+        db.execute("BEGIN IMMEDIATE")  # avoids races
         check_host(db, event_id, user["id"])
         delete_vote(db, event_id)
         for position, option in enumerate(vote.options):
@@ -153,12 +146,10 @@ def stop_vote(event_id: str, user: CurrentUser):
             raise HTTPException(status_code=404, detail="There's no vote to stop")
 
 
-# Everyone invited can vote, even before they've answered the invite. Send an empty list to take
-# your votes back.
 @router.put("/api/events/{event_id}/vote/mine")
 def set_my_votes(event_id: str, mine: MyVotes, user: CurrentUser):
     with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")  # So the options can't change halfway through.
+        db.execute("BEGIN IMMEDIATE")  # avoids races
         shared_id = find_shared_event(db, event_id, user["id"])
         options = {option["id"] for option in list_options(db, shared_id)}
         if not options.issuperset(mine.options):
@@ -174,7 +165,6 @@ def set_my_votes(event_id: str, mine: MyVotes, user: CurrentUser):
         return to_vote(db, shared_id, user["id"])
 
 
-# Changes the event to one of the options, for everyone going, and ends the vote.
 @router.post("/api/events/{event_id}/vote/pick", status_code=204)
 def pick_option(event_id: str, pick: PickOption, user: CurrentUser):
     with closing(connect()) as db, db:

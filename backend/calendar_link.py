@@ -1,5 +1,4 @@
-# A private link to your calendar, so Google or Apple Calendar can show your events too. They
-# can't log in, so anyone who has the link can see everything in it.
+# Private .ics link for Google and Apple Calendar
 import re
 import secrets
 import sqlite3
@@ -18,14 +17,11 @@ router = APIRouter()
 
 
 class CalendarLink(BaseModel):
-    zone: str = Field(max_length=100)  # Their time zone, like Europe/London.
+    zone: str = Field(max_length=100)  # e.g. Europe/London
 
-
-# ---------- Database ----------
 
 def create_table():
     with closing(connect()) as db, db:
-        # Each person can only have one link.
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS calendarLinks (
@@ -40,16 +36,14 @@ def create_table():
 create_table()
 
 
-# ---------- Writing the calendar ----------
-
-# Some characters mean something in a calendar file, so they need a backslash.
+# Escape special characters
 def escape(text: str) -> str:
     text = re.sub(r"([\\;,])", r"\\\1", text)
     text = re.sub(r"\r\n?|\n", r"\\n", text)
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", text)
 
 
-# Lines can only be 75 bytes long. A longer one carries on in the next line, after a space.
+# Max 75 bytes a line
 def fold(line: str) -> str:
     lines, length = [""], 0
     for character in line:
@@ -62,8 +56,7 @@ def fold(line: str) -> str:
     return "\r\n".join(lines)
 
 
-# Events are saved in local time. Sending them in UTC means every calendar app agrees on when
-# they are, wherever it thinks you live.
+# UTC, so every calendar app shows the same time
 def to_utc(text: str, zone: ZoneInfo) -> str:
     local = datetime.fromisoformat(text).replace(tzinfo=zone)
     return local.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -72,7 +65,7 @@ def to_utc(text: str, zone: ZoneInfo) -> str:
 def write_event(event: sqlite3.Row, zone: ZoneInfo) -> list[str]:
     start, end = to_utc(event["start"], zone), event["end"] and to_utc(event["end"], zone)
     lines = [f"DTSTART:{start}", f"SUMMARY:{escape(event['title'])}"]
-    if end and end > start:  # When the clocks change, it can seem to end before it starts.
+    if end and end > start:  # Clock changes can put the end before the start
         lines.append(f"DTEND:{end}")
     if event["place"]:
         lines.append(f"LOCATION:{escape(event['place'])}")
@@ -87,7 +80,7 @@ def write_deadline(deadline: sqlite3.Row, zone: ZoneInfo) -> list[str]:
         start = f"DTSTART:{to_utc(f'{day}T{at}', zone)}"
     else:
         start = f"DTSTART;VALUE=DATE:{date.fromisoformat(day):%Y%m%d}"
-    # Transparent means it doesn't make you look busy.
+    # Doesn't show as busy
     return [start, f"SUMMARY:{escape('Due: ' + deadline['title'])}", "TRANSP:TRANSPARENT"]
 
 
@@ -101,7 +94,7 @@ def write_calendar(
         "PRODID:-//OnMyWay//OnMyWay//EN",
         "METHOD:PUBLISH",
         "X-WR-CALNAME:OnMyWay",
-        # Asks apps to check every hour. Some check a lot less often anyway.
+        # Suggested refresh time
         "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
         "X-PUBLISHED-TTL:PT1H",
     ]
@@ -116,13 +109,10 @@ def write_calendar(
     return "".join(fold(line) + "\r\n" for line in lines)
 
 
-# ---------- Addresses the website can call ----------
-
 def to_path(code: str | None) -> dict:
     return {"path": code and f"/api/calendar/{code}.ics"}
 
 
-# The path is null when the link is off.
 @router.get("/api/me/calendar-link")
 def get_calendar_link(user: CurrentUser):
     with closing(connect()) as db:
@@ -132,7 +122,6 @@ def get_calendar_link(user: CurrentUser):
     return to_path(link and link["code"])
 
 
-# Turns the link on. If it's on already, it stays the same and only the time zone changes.
 @router.post("/api/me/calendar-link")
 def make_calendar_link(link: CalendarLink, user: CurrentUser):
     if find_zone(link.zone) is None:
@@ -149,15 +138,13 @@ def make_calendar_link(link: CalendarLink, user: CurrentUser):
     return to_path(row["code"])
 
 
-# Turns it off for good. Turning it on again makes a new one.
 @router.delete("/api/me/calendar-link", status_code=204)
 def delete_calendar_link(user: CurrentUser):
     with closing(connect()) as db, db:
         db.execute("DELETE FROM calendarLinks WHERE userId = ?", (user["id"],))
 
 
-# What the calendar app reads. This works without logging in, so never add travel times or
-# their home address.
+# No login here, so no travel times or home address
 @router.get("/api/calendar/{code}.ics")
 def read_calendar_link(code: str):
     with closing(connect()) as db:
@@ -165,7 +152,7 @@ def read_calendar_link(code: str):
         zone = link and find_zone(link["zone"])
         if zone is None:
             raise HTTPException(status_code=404, detail="This link doesn't work any more")
-        # Some events from before we checked the year can't be turned into UTC.
+        # Very old dates can't be converted to UTC
         events = db.execute(
             """
             SELECT * FROM events

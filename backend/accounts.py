@@ -24,8 +24,6 @@ LOGIN_TRIES = 10
 LOGIN_WAIT = 60 * 15  # 15 minutes
 
 
-# ---------- What you send to sign up or log in ----------
-
 Email = Annotated[
     str,
     StringConstraints(
@@ -66,19 +64,18 @@ class Home(BaseModel):
 
 class Picture(BaseModel):
     emoji: str
-    colour: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")  # Like #1d3fd8.
+    colour: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
 
     @field_validator("emoji")
     @classmethod
     def check_emoji(cls, emoji: str) -> str:
-        # Friends will see this, so it can't be used to write a message.
         if not is_one_emoji(emoji):
             raise ValueError("Pick one emoji")
         return emoji
 
 
 class ChangeSettings(BaseModel):
-    # Send only the ones that changed, so two devices don't undo each other.
+    # Only the settings that changed
     theme: str = Field(default="blue", pattern=r"^[a-z]{1,20}$")
     travel: TravelMode = "walk"
     alertMinutes: int = Field(default=10, ge=1, le=120)
@@ -96,8 +93,6 @@ class ResetPassword(BaseModel):
     code: Code
     password: NewPassword
 
-
-# ---------- Database ----------
 
 def create_tables():
     with closing(connect()) as db, db:
@@ -119,7 +114,7 @@ def create_tables():
             )
             """
         )
-        # Older databases don't have these columns yet.
+        # Columns added later
         columns = [row["name"] for row in db.execute("PRAGMA table_info(users)")]
         for column, kind in (
             ("verified", "INTEGER NOT NULL DEFAULT 0"),
@@ -128,7 +123,7 @@ def create_tables():
             ("homeLng", "REAL"),
             ("pictureEmoji", "TEXT"),
             ("pictureColour", "TEXT"),
-            ("settings", "TEXT"),  # Kept as JSON, like {"theme": "red"}.
+            ("settings", "TEXT"),  # JSON
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {column} {kind}")
@@ -154,13 +149,12 @@ def create_tables():
 
 def to_picture(row: sqlite3.Row) -> dict | None:
     if row["pictureEmoji"] is None:
-        return None  # They haven't picked one yet.
+        return None
     return {"emoji": row["pictureEmoji"], "colour": row["pictureColour"]}
 
 
 def to_user(row: sqlite3.Row) -> dict:
-    # Never the password or salt. Only send this to the person it's about,
-    # because it has their email and home address in it.
+    # No password or salt here
     home = None
     if row["homeName"] is not None:
         home = {"name": row["homeName"], "lat": row["homeLat"], "lng": row["homeLng"]}
@@ -178,10 +172,8 @@ def to_user(row: sqlite3.Row) -> dict:
 create_tables()
 
 
-# ---------- Keeping passwords and logins safe ----------
-
 def hash_password(password: str, salt: bytes) -> bytes:
-    # Slow on purpose, so guessing lots of passwords takes far too long.
+    # Slow on purpose, to make guessing harder
     return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=5)
 
 
@@ -192,10 +184,8 @@ def hash_token(token: str) -> str:
 def use_login_try(email: str):
     now = int(time.time())
     with closing(connect()) as db, db:
-        # Forget old tries, so the count starts again after the wait.
         db.execute("DELETE FROM loginTries WHERE lastTry <= ?", (now - LOGIN_WAIT,))
-        # Count it before checking the password, so lots of guesses at once don't get extra
-        # tries. Emails with no account count too, so this doesn't give away who has one.
+        # Counted before the check, so parallel guesses don't get extra tries
         allowed = db.execute(
             """
             INSERT INTO loginTries (email, tries, lastTry) VALUES (?, 1, ?)
@@ -217,7 +207,7 @@ def forget_login_tries(db: sqlite3.Connection, email: str):
 
 
 def cookie_rules() -> dict:
-    # Online, the browser only sends the cookie over https, so nobody can read it on the way.
+    # https only when online
     return {"httponly": True, "samesite": "lax", "secure": is_online()}
 
 
@@ -240,7 +230,7 @@ def save_password(user_id: str, password: str, response: Response):
             "UPDATE users SET salt = ?, passwordHash = ? WHERE id = ?",
             (salt, password_hash, user_id),
         )
-        # Log out everywhere else, in case someone else knew the old password.
+        # Log out other devices
         db.execute("DELETE FROM sessions WHERE userId = ?", (user_id,))
         start_session(db, response, user_id)
 
@@ -263,7 +253,7 @@ def current_user(session: SessionCookie = None) -> dict:
     return to_user(row)
 
 
-# Add "user: CurrentUser" to an address to make it need a login.
+# Login required
 CurrentUser = Annotated[dict, Depends(current_user)]
 
 
@@ -274,11 +264,9 @@ def maybe_user(session: SessionCookie = None) -> dict | None:
         return None
 
 
-# For addresses that work without a login, but know more about you with one.
+# Login optional
 MaybeUser = Annotated[dict | None, Depends(maybe_user)]
 
-
-# ---------- Addresses the website can call ----------
 
 @router.post("/api/accounts", status_code=201)
 def sign_up(account: NewAccount, response: Response, background: BackgroundTasks):
@@ -317,7 +305,7 @@ def log_in(login: Login, response: Response):
     use_login_try(login.email)
     with closing(connect()) as db, db:
         user = db.execute("SELECT * FROM users WHERE email = ?", (login.email,)).fetchone()
-        # Do the same work when there's no account, so the timing gives nothing away.
+        # Same work when there's no account, so the timing gives nothing away
         password_hash = hash_password(login.password, user["salt"] if user else b"no account")
         if user is None or not hmac.compare_digest(password_hash, user["passwordHash"]):
             raise HTTPException(status_code=401, detail="Wrong email or password")
@@ -371,7 +359,7 @@ def set_picture(picture: Picture, user: CurrentUser):
 def change_settings(change: ChangeSettings, user: CurrentUser):
     changed = change.model_dump(exclude_unset=True)
     with closing(connect()) as db, db:
-        # json_patch adds these to the ones already saved, and leaves the rest alone.
+        # Merges with the saved settings
         db.execute(
             "UPDATE users SET settings = json_patch(COALESCE(settings, '{}'), ?) WHERE id = ?",
             (json.dumps(changed), user["id"]),
@@ -405,7 +393,7 @@ def send_reset_code(email: str):
 
 @router.post("/api/password/forgot", status_code=204)
 def forgot_password(request: ForgotPassword, background: BackgroundTasks):
-    # Always gives the same answer, so nobody can use it to find out who has an account.
+    # Same answer whether or not the account exists
     background.add_task(send_reset_code, request.email)
 
 
@@ -419,7 +407,7 @@ def reset_password(request: ResetPassword, response: Response):
 
     save_password(user_id, request.password, response)
     with closing(connect()) as db, db:
-        # Getting the code proves the email is theirs, so it counts as verified too.
+        # The code proves they own the email
         db.execute("UPDATE users SET verified = 1 WHERE id = ?", (user_id,))
         forget_login_tries(db, request.email)
     return {**to_user(user), "verified": True}

@@ -5,13 +5,12 @@ from settings import get_setting
 
 
 def find_database() -> Path:
-    # DATA_FOLDER is our own setting, so it wins if someone has filled it in.
+    # DATA_FOLDER wins over DATABASE_URL
     folder = get_setting("DATA_FOLDER")
     if folder:
         return Path(folder) / "onmyway.db"
 
-    # A hosting site replaces this folder with every update. It sets DATABASE_URL to
-    # a file it keeps, like file:/data/app.db or sqlite:///data/app.db.
+    # The host wipes this folder on updates, so use its storage path
     kind, _, address = get_setting("DATABASE_URL").partition(":")
     place = address.partition("?")[0]
     if kind in ("file", "sqlite") and place.strip("/"):
@@ -19,7 +18,6 @@ def find_database() -> Path:
             place = "/" + place.lstrip("/")
         return Path(place)
 
-    # On your PC, it's next to this file.
     return Path(__file__).parent / "onmyway.db"
 
 

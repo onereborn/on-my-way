@@ -1,5 +1,4 @@
-# Groups of friends someone has saved, like "Football team". Only the person who made a group can
-# see it, so nobody finds out which groups they're in.
+# Private to whoever made the group
 import sqlite3
 from contextlib import closing
 from typing import Annotated
@@ -14,15 +13,13 @@ from friends import find_friends, to_person
 
 router = APIRouter()
 
-MOST_GROUPS = 50  # For each person.
+MOST_GROUPS = 50  # Per person
 
 
 class NewGroup(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
     usernames: list[str] = Field(min_length=1, max_length=100)
 
-
-# ---------- Database ----------
 
 def create_tables():
     with closing(connect()) as db, db:
@@ -50,8 +47,6 @@ def create_tables():
 create_tables()
 
 
-# ---------- Helpers ----------
-
 def to_group(db: sqlite3.Connection, group_id: str, name: str) -> dict:
     rows = db.execute(
         """
@@ -73,8 +68,6 @@ def set_members(db: sqlite3.Connection, group_id: str, user_id: str, usernames: 
     )
 
 
-# ---------- Addresses the website can call ----------
-
 @router.get("/api/groups")
 def list_groups(user: CurrentUser):
     with closing(connect()) as db:
@@ -88,7 +81,7 @@ def list_groups(user: CurrentUser):
 def add_group(group: NewGroup, user: CurrentUser):
     group_id = str(uuid4())
     with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")  # So adding two at once can't go over the limit.
+        db.execute("BEGIN IMMEDIATE")  # avoids races
         count = db.execute(
             "SELECT count(*) FROM friendGroups WHERE userId = ?", (user["id"],)
         ).fetchone()[0]
@@ -107,7 +100,6 @@ def add_group(group: NewGroup, user: CurrentUser):
         return to_group(db, group_id, group.name)
 
 
-# Swaps the name and everyone in the group for these.
 @router.put("/api/groups/{group_id}")
 def edit_group(group_id: str, group: NewGroup, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -124,7 +116,6 @@ def edit_group(group_id: str, group: NewGroup, user: CurrentUser):
         return to_group(db, group_id, group.name)
 
 
-# Anyone already invited to an event stays invited.
 @router.delete("/api/groups/{group_id}", status_code=204)
 def delete_group(group_id: str, user: CurrentUser):
     with closing(connect()) as db, db:

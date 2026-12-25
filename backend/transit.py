@@ -1,6 +1,5 @@
-# Bus and train times from https://transitous.org, which is free and run by volunteers. They ask
-# for a link to https://transitous.org/sources/ on the website, a way to contact whoever runs it
-# (the CONTACT_URL setting), and no more than 720 searches a day.
+# https://transitous.org needs CONTACT_URL, a link to https://transitous.org/sources/
+# and fewer than 720 searches a day
 import json
 import time
 from collections import deque
@@ -18,13 +17,13 @@ from routes import USER_AGENT
 from settings import get_setting, is_online
 
 API = "https://api.transitous.org/api"
-MOST_SEARCHES = 700  # A day, for everyone together.
-WAIT_AFTER_ERROR = 60  # Seconds.
+MOST_SEARCHES = 700  # Per day, for everyone
+WAIT_AFTER_ERROR = 60  # Seconds
 KEEP_FOR = 12 * 60 * 60
-KEEP_SOON_FOR = 10 * 60  # For trips in the next few hours, as buses can be late.
+KEEP_SOON_FOR = 10 * 60  # Buses can be late
 
-LONGEST_WAIT = timedelta(hours=2)  # Getting there any earlier than this is no use.
-CHANGE_COST = timedelta(minutes=5)  # Changing has to save more than this to be worth it.
+LONGEST_WAIT = timedelta(hours=2)  # Arriving earlier than this is no use
+CHANGE_COST = timedelta(minutes=5)  # A change has to save more than this
 
 MODES = {
     "WALK": "walk",
@@ -42,10 +41,10 @@ MODES = {
     "FERRY": "ferry",
 }
 
-Spot = tuple[float, float]  # Latitude, then longitude.
+Spot = tuple[float, float]  # lat, lng
 
 transit_lock = Lock()
-searches = deque()  # When we made each one.
+searches = deque()  # Times of recent searches
 saved = {}
 broken_until = 0.0
 
@@ -65,12 +64,10 @@ def find_zone(lat: float, lng: float) -> ZoneInfo | None:
     for place in ask("v1/reverse-geocode", {"place": f"{lat},{lng}"}):
         if place.get("tz"):
             return ZoneInfo(place["tz"])
-    return None  # Nothing's there, like the middle of the sea.
+    return None  # Nothing there, e.g. the sea
 
 
-# ---------- Reading the answer ----------
-
-# A line comes squashed into text. See
+# Polyline format:
 # https://developers.google.com/maps/documentation/utilities/polylinealgorithm
 def read_line(text: str, precision: int) -> list[list[float]]:
     numbers = []
@@ -79,13 +76,13 @@ def read_line(text: str, precision: int) -> list[list[float]]:
         part = ord(letter) - 63
         number |= (part & 31) << shift
         shift += 5
-        if part < 32:  # The last part of this number.
+        if part < 32:
             numbers.append(~(number >> 1) if number & 1 else number >> 1)
             number = shift = 0
 
     line = []
     lat = lng = 0
-    for up, across in zip(numbers[::2], numbers[1::2]):  # Each is how far it is from the last.
+    for up, across in zip(numbers[::2], numbers[1::2]):  # Stored as differences
         lat += up
         lng += across
         line.append([round(lat / 10**precision, 5), round(lng / 10**precision, 5)])
@@ -118,10 +115,10 @@ def read_journey(found: dict, zone: ZoneInfo) -> dict:
         start, end = leg["from"], leg["to"]
         mode = MODES.get(leg["mode"], "other")
         if mode == "walk" and start["name"] == end["name"]:
-            continue  # Changing platforms.
+            continue  # Same station
         line = read_line(leg["legGeometry"]["points"], leg["legGeometry"]["precision"])
         details = {
-            # Their names for places that aren't a stop.
+            # Not a stop
             "from": None if start["name"] == "START" else start["name"],
             "to": None if end["name"] == "END" else end["name"],
         }
@@ -142,9 +139,7 @@ def read_journey(found: dict, zone: ZoneInfo) -> dict:
     return make_journey(steps, found.get("transfers", 0))
 
 
-# ---------- Finding journeys ----------
-
-# Runs something that asks the service. If it's broken, leaves it alone for a minute.
+# Stops asking for a minute after an error
 def try_asking(find, *details):
     global broken_until
 
@@ -163,7 +158,7 @@ def get_time_at(spot: Spot) -> datetime:
     return datetime.now(zone).replace(tzinfo=None, second=0, microsecond=0)
 
 
-# None means the timetables for that day aren't out yet.
+# None if the timetable isn't out yet
 def search(start: Spot, end: Spot, when: datetime, arriving: bool) -> list[dict] | None:
     zone = find_zone(*end)
     if zone is None:
@@ -173,7 +168,7 @@ def search(start: Spot, end: Spot, when: datetime, arriving: bool) -> list[dict]
         "toPlace": f"{end[0]},{end[1]}",
         "time": when.replace(tzinfo=zone).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "arriveBy": str(arriving).lower(),
-        "timetableView": "false",  # Only the best ways, not every bus that day.
+        "timetableView": "false",  # Best options only
         "detailedTransfers": "false",
     }
     try:
@@ -184,7 +179,7 @@ def search(start: Spot, end: Spot, when: datetime, arriving: bool) -> list[dict]
         raise
 
     journeys = []
-    for one in [*found["itineraries"], *found["direct"]]:  # Direct means walking all the way.
+    for one in [*found["itineraries"], *found["direct"]]:  # direct = walking only
         journey = read_journey(one, zone)
         leave = datetime.fromisoformat(journey["leaveAt"])
         arrive = datetime.fromisoformat(journey["arriveAt"])
@@ -195,17 +190,16 @@ def search(start: Spot, end: Spot, when: datetime, arriving: bool) -> list[dict]
     return [journey for *_, journey in sorted(journeys)[:3]]
 
 
-# Up to three ways to get there, best first. That's the last one to leave that arrives in time,
-# or the first one to arrive if "when" is the time they're leaving.
+# Up to three, best first
 def find_journeys(start: Spot, end: Spot, when: datetime, arriving: bool = True) -> list[dict]:
-    # About 100 meters out, so moving a little isn't a new search.
+    # About 100 m
     start = (round(start[0], 3), round(start[1], 3))
     end = (round(end[0], 5), round(end[1], 5))
     key = (start, end, when if arriving else None)
     with transit_lock:
         now = time.monotonic()
         until, asked_for, journeys = saved.get(key, (0, when, []))
-        # The next bus is still the next bus until it leaves.
+        # Reuse until that bus leaves
         still_right = arriving or not journeys or (
             asked_for <= when <= datetime.fromisoformat(journeys[0]["leaveAt"])
         )

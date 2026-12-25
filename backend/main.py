@@ -62,15 +62,13 @@ SharedWith = Literal["nobody", "friends", "selected"]
 EventType = Literal["class", "study", "work", "social", "other"]
 
 
-# ---------- What an event looks like ----------
-
 class EventDetails(BaseModel):
     title: str
     place: str
     start: NaiveDatetime
     end: NaiveDatetime | None = None
-    travelMinutes: int = Field(default=0, ge=0)  # 0 means nobody has filled it in.
-    readyMinutes: int = Field(default=0, ge=0)  # Saved for later, not used yet.
+    travelMinutes: int = Field(default=0, ge=0)  # 0 = not set
+    readyMinutes: int = Field(default=0, ge=0)  # Not used yet
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
 
@@ -83,20 +81,19 @@ class EventDetails(BaseModel):
         return self
 
 
-# Spaces at the ends don't count, so a name can't be only spaces.
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
-# Saving an event is stricter than reading one, so events saved before these rules still work.
+# Stricter than EventDetails, which also reads older events
 class NewEvent(EventDetails):
     title: Name
     place: Name
-    travelMinutes: int = Field(default=0, ge=0, le=10080)  # Up to a week.
+    travelMinutes: int = Field(default=0, ge=0, le=10080)  # One week
     readyMinutes: int = Field(default=0, ge=0, le=10080)
-    # Leave these out to keep an event as it was.
-    sharedWith: SharedWith | None = None  # Who can see what it is.
+    # None = unchanged
+    sharedWith: SharedWith | None = None
     type: EventType | None = None
-    # Like what to bring. Everyone invited can see them. Send "" to clear them.
+    # "" clears them
     notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
 
     @model_validator(mode="after")
@@ -107,7 +104,7 @@ class NewEvent(EventDetails):
 
 
 class AddEvent(NewEvent):
-    repeatUntil: date | None = None  # Repeats every week, up to this day.
+    repeatUntil: date | None = None  # Weekly, up to this day
 
     @model_validator(mode="after")
     def check_repeat(self):
@@ -122,14 +119,12 @@ class AddEvent(NewEvent):
 
 class CalendarEvent(EventDetails):
     id: str
-    seriesId: str | None = None  # The same for every repeat of an event.
+    seriesId: str | None = None  # Shared by every repeat
 
 
 class TimedEvent(CalendarEvent):
     end: NaiveDatetime
 
-
-# ---------- Database ----------
 
 def create_table():
     with closing(connect()) as db, db:
@@ -156,19 +151,19 @@ def create_table():
             )
             """
         )
-        # Older databases don't have these columns yet.
+        # Columns added later
         columns = [row["name"] for row in db.execute("PRAGMA table_info(events)")]
         for column, kind in (
             ("lat", "REAL"),
             ("lng", "REAL"),
             ("seriesId", "TEXT"),
-            ("userId", "TEXT"),  # Whose event it is.
+            ("userId", "TEXT"),
             ("sharedWith", "TEXT NOT NULL DEFAULT 'nobody'"),
             ("type", "TEXT NOT NULL DEFAULT 'other'"),
-            ("hostEventId", "TEXT"),  # The event this is a copy of, if you were invited to it.
-            ("fileId", "TEXT"),  # Only for events that came from a calendar file.
+            ("hostEventId", "TEXT"),  # The host's event, if this is a copy
+            ("fileId", "TEXT"),  # From a calendar file
             ("notes", "TEXT"),
-            ("skipped", "INTEGER NOT NULL DEFAULT 0"),  # See skips.py.
+            ("skipped", "INTEGER NOT NULL DEFAULT 0"),
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
@@ -186,7 +181,7 @@ def create_table():
         )
 
 
-# Also finds who invited you, for events that came from an invite.
+# Adds the host's username
 EVENTS_WITH_HOST = """
     SELECT events.*, (
         SELECT username FROM events AS original JOIN users ON users.id = original.userId
@@ -206,7 +201,6 @@ def get_my_event(db: sqlite3.Connection, event_id: str, user_id: str) -> sqlite3
 
 
 def to_event(row: sqlite3.Row) -> dict:
-    # Leave out whose it is, and anything that was never filled in.
     return {
         name: value
         for name, value in dict(row).items()
@@ -215,9 +209,7 @@ def to_event(row: sqlite3.Row) -> dict:
 
 
 def to_friends_event(row: sqlite3.Row) -> dict:
-    # What a friend sees. They always see when you're busy, but only see what it is if
-    # you've shared it. Never add travel times here, as they give away where you live. Notes are
-    # only for people who are invited.
+    # No travel times or notes, travel times give away where someone lives
     event = {"id": row["id"], "title": "Busy", "start": row["start"], "shared": False}
     if row["end"] is not None:
         event["end"] = row["end"]
@@ -228,7 +220,7 @@ def to_friends_event(row: sqlite3.Row) -> dict:
 
 
 def check_guest_edit(old: sqlite3.Row, new: NewEvent):
-    # If you were invited, you can change its type, but the rest is up to the host.
+    # Guests can only change the type
     if old["hostEventId"] is None:
         return
     before = (
@@ -245,7 +237,7 @@ def check_guest_edit(old: sqlite3.Row, new: NewEvent):
         raise HTTPException(status_code=403, detail=f"Only {old['host']} can share this event")
 
 
-# The parts of an event you can change. Anything left out stays as it was.
+# None = unchanged
 def to_changes(event: NewEvent) -> dict:
     changes = event.model_dump(exclude={"start", "end"})
     changes["start"] = to_text(event.start)
@@ -261,9 +253,7 @@ def to_changes(event: NewEvent) -> dict:
 create_table()
 
 
-# ---------- Calculations ----------
-
-# Only look up buses and trains this close to an event, as we can't do too many searches.
+# Bus searches are limited
 SOON = timedelta(days=7)
 
 
@@ -299,21 +289,20 @@ def find_clashes(
                 route = get_my_route(user, start, end, mode, event.start)
                 travel = route["minutes"]
             except HTTPException as error:
-                # No route, so keep the typed-in minutes. If directions are down, don't wait
-                # for them to fail again for every other event.
+                # Use the typed minutes, and stop asking if directions are down
                 routes_work = error.status_code != 502
 
         if gap < 0:
             message = f"{event.title} starts before {previous.title} ends."
         elif gap < travel:
             problem = f"it takes {travel} min to get there."
-            if mode == "transit":  # They might have to wait for it, or get there early.
+            if mode == "transit":  # Includes waiting
                 problem = f"you have to leave {travel} min before to get there by bus or train."
             message = f"{previous.title} ends {gap} min before {event.title} starts, but {problem}"
         else:
             message = None
 
-        # Two repeating events clash every week, so only say it once.
+        # Only report a weekly clash once
         clash = (previous.seriesId or previous.id, event.seriesId or event.id, message)
         if message and clash not in seen:
             seen.add(clash)
@@ -331,8 +320,6 @@ def find_clashes(
 
     return clashes
 
-
-# ---------- Addresses the website can call ----------
 
 @app.get("/api/health")
 def health():
@@ -367,7 +354,7 @@ def add_event(event: AddEvent, user: CurrentUser):
     first_id = str(uuid4())
     series_id = str(uuid4()) if repeats else None
 
-    # One row for each week, so every repeat can be edited or deleted by itself.
+    # One row per week
     rows = []
     for week in range(repeats + 1):
         later = timedelta(weeks=week)
@@ -404,7 +391,6 @@ def add_event(event: AddEvent, user: CurrentUser):
     return to_event(row)
 
 
-# A friend's calendar. Events they haven't shared with you only say "Busy".
 @app.get("/api/people/{username}/events")
 def list_friends_events(username: str, user: CurrentUser):
     with closing(connect()) as db:
@@ -486,8 +472,7 @@ def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
         return to_event(get_my_event(db, event_id, user["id"]))
 
 
-# Changes every week of a repeating event. Send one week the way you want it, and whatever
-# you changed is changed in the other weeks too.
+# Applies whatever changed to every week
 @app.put("/api/events/{event_id}/series")
 def edit_series(event_id: str, event: NewEvent, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -495,7 +480,7 @@ def edit_series(event_id: str, event: NewEvent, user: CurrentUser):
         if old["seriesId"] is None:
             raise HTTPException(status_code=400, detail="This event doesn't repeat")
 
-        # Only copy what's different, so a week with its own room or time keeps it.
+        # Weeks with their own room or time keep it
         new = to_changes(event)
         changes = {name: value for name, value in new.items() if value != old[name]}
         if changes.keys() & {"place", "lat", "lng"}:

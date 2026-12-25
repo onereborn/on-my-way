@@ -1,4 +1,3 @@
-# Who's driving to an event, and who needs a seat. Only people who are going can see it.
 import sqlite3
 from contextlib import closing
 from typing import Annotated
@@ -15,15 +14,11 @@ router = APIRouter()
 
 
 class Drive(BaseModel):
-    seats: int = Field(ge=1, le=8)  # For other people, so not the driver's.
-    # Like where to meet. Everyone going can see it.
+    seats: int = Field(ge=1, le=8)  # Not counting the driver
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
 
 
-# ---------- Helpers ----------
-
-# Everyone going who's driving or wants a lift. Someone whose driver isn't going any more, has
-# stopped driving, or has blocked them (or the other way round) needs a seat again.
+# Riders lose their seat if the driver drops out or either blocks the other
 def list_people(db: sqlite3.Connection, event_id: str) -> list[dict]:
     rows = db.execute(
         """
@@ -54,7 +49,7 @@ def list_riders(people: list[dict], driver_id: str) -> list[dict]:
 
 def to_lifts(db: sqlite3.Connection, event_id: str, user_id: str) -> dict:
     people = list_people(db, event_id)
-    # Leaves out anyone who's blocked the person looking, but still counts their seat.
+    # Hidden people still count towards seats
     hidden = {
         row["userId"]
         for row in db.execute("SELECT userId FROM blocks WHERE blockedId = ?", (user_id,))
@@ -94,15 +89,12 @@ def save(db: sqlite3.Connection, event_id: str, user_id: str, seats=0, note=None
     )
 
 
-# Their riders need a seat again.
 def stop_driving(db: sqlite3.Connection, event_id: str, driver_id: str):
     db.execute(
         "UPDATE lifts SET driverId = NULL WHERE eventId = ? AND driverId = ?",
         (event_id, driver_id),
     )
 
-
-# ---------- Addresses the website can call ----------
 
 @router.get("/api/events/{event_id}/lifts")
 def get_lifts(event_id: str, user: CurrentUser):
@@ -111,11 +103,10 @@ def get_lifts(event_id: str, user: CurrentUser):
         return to_lifts(db, shared_id, user["id"])
 
 
-# "I'm driving". Send it again to change the seats or the note.
 @router.put("/api/events/{event_id}/lifts/drive")
 def offer_seats(event_id: str, drive: Drive, user: CurrentUser):
     with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")  # So nobody can take a seat halfway through.
+        db.execute("BEGIN IMMEDIATE")  # avoids races
         shared_id = find_event_going_to(db, event_id, user["id"])
         taken = len(list_riders(list_people(db, shared_id), user["id"]))
         if taken > drive.seats:
@@ -126,7 +117,6 @@ def offer_seats(event_id: str, drive: Drive, user: CurrentUser):
         return to_lifts(db, shared_id, user["id"])
 
 
-# "I need a seat". This gives up the one they had, or stops them driving.
 @router.put("/api/events/{event_id}/lifts/ride")
 def ask_for_seat(event_id: str, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -137,7 +127,6 @@ def ask_for_seat(event_id: str, user: CurrentUser):
         return to_lifts(db, shared_id, user["id"])
 
 
-# "I don't need a lift any more", or "I'm not driving any more".
 @router.delete("/api/events/{event_id}/lifts/mine", status_code=204)
 def leave_lifts(event_id: str, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -147,11 +136,10 @@ def leave_lifts(event_id: str, user: CurrentUser):
         db.execute("DELETE FROM lifts WHERE eventId = ? AND userId = ?", (shared_id, user["id"]))
 
 
-# Takes a seat in someone's car, or swaps to it from another one.
 @router.put("/api/events/{event_id}/lifts/drivers/{username}")
 def take_seat(event_id: str, username: str, user: CurrentUser):
     with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")  # So two people can't take the last seat.
+        db.execute("BEGIN IMMEDIATE")  # avoids races
         shared_id = find_event_going_to(db, event_id, user["id"])
         driver_id = find_person(db, username, user["id"])["id"]
         people = list_people(db, shared_id)
@@ -170,7 +158,6 @@ def take_seat(event_id: str, username: str, user: CurrentUser):
         return to_lifts(db, shared_id, user["id"])
 
 
-# For the driver, to take someone out of their car. They'll need a seat again.
 @router.delete("/api/events/{event_id}/lifts/riders/{username}", status_code=204)
 def remove_rider(event_id: str, username: str, user: CurrentUser):
     with closing(connect()) as db, db:

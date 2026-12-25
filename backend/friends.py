@@ -19,11 +19,9 @@ class SelectedFriends(BaseModel):
     usernames: list[str] = Field(max_length=500)
 
 
-# ---------- Database ----------
-
 def create_table():
     with closing(connect()) as db, db:
-        # One row for each pair. It starts as a request, and accepting it makes them friends.
+        # One row per pair
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS friendships (
@@ -33,14 +31,13 @@ def create_table():
             )
             """
         )
-        # Stops a pair having two rows, whichever of them asked.
+        # Stops duplicate pairs
         db.execute(
             """
             CREATE UNIQUE INDEX IF NOT EXISTS onePerPair
             ON friendships (min(fromId, toId), max(fromId, toId))
             """
         )
-        # The friends someone has picked to see their "selected friends" events.
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS selectedFriends (
@@ -50,7 +47,6 @@ def create_table():
             )
             """
         )
-        # userId has blocked blockedId. See blocks.py.
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS blocks (
@@ -65,10 +61,8 @@ def create_table():
 create_table()
 
 
-# ---------- Helpers ----------
-
 def to_person(row: sqlite3.Row, status: str) -> dict:
-    # What other people can see. Never add their email or home address here.
+    # Public info only, so no email or address
     return {"username": row["username"], "picture": to_picture(row), "status": status}
 
 
@@ -81,7 +75,7 @@ def has_blocked(db: sqlite3.Connection, user_id: str, blocked_id: str) -> bool:
 
 def find_person(db: sqlite3.Connection, username: str, my_id: str) -> sqlite3.Row:
     person = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
-    # Someone who's blocked you looks the same as a username nobody has.
+    # Blocked looks the same as not found
     if person is None or has_blocked(db, person["id"], my_id):
         raise HTTPException(status_code=404, detail="Nobody has that username")
     return person
@@ -111,8 +105,7 @@ def find_friends(db: sqlite3.Connection, user_id: str, usernames: list[str]) -> 
     return ids
 
 
-# Stops two people being friends, and takes them out of each other's groups and events. Says
-# whether they were friends, or one of them had asked.
+# Also removes them from each other's groups and events
 def cut_ties(db: sqlite3.Connection, my_id: str, their_id: str) -> bool:
     removed = db.execute(
         "DELETE FROM friendships WHERE (fromId = ? AND toId = ?) OR (fromId = ? AND toId = ?)",
@@ -120,7 +113,6 @@ def cut_ties(db: sqlite3.Connection, my_id: str, their_id: str) -> bool:
     ).rowcount
     for guest_id, host_id in ((my_id, their_id), (their_id, my_id)):
         ids = (guest_id, host_id)
-        # If they become friends again later, they have to be picked again.
         db.execute("DELETE FROM selectedFriends WHERE friendId = ? AND userId = ?", ids)
         groups = "(SELECT id FROM friendGroups WHERE userId = ?)"
         db.execute(f"DELETE FROM groupMembers WHERE friendId = ? AND groupId IN {groups}", ids)
@@ -152,7 +144,7 @@ def list_selected(db: sqlite3.Connection, user_id: str) -> list[dict]:
 
 
 def verified_user(user: CurrentUser) -> dict:
-    # Makes it harder to add people from a fake account.
+    # Slows down fake accounts
     if not user["verified"]:
         raise HTTPException(status_code=403, detail="Confirm your email before adding friends")
     return user
@@ -160,8 +152,6 @@ def verified_user(user: CurrentUser) -> dict:
 
 VerifiedUser = Annotated[dict, Depends(verified_user)]
 
-
-# ---------- Addresses the website can call ----------
 
 @router.get("/api/people/{username}")
 def get_person(username: str, user: CurrentUser):
@@ -196,7 +186,7 @@ def list_friends(user: CurrentUser):
 @router.post("/api/friends", status_code=201)
 def add_friend(request: FriendRequest, user: VerifiedUser):
     with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")  # So they can't block you halfway through.
+        db.execute("BEGIN IMMEDIATE")  # avoids races
         person = find_person(db, request.username, user["id"])
         if person["id"] == user["id"]:
             raise HTTPException(status_code=400, detail="You can't add yourself")
@@ -205,7 +195,7 @@ def add_friend(request: FriendRequest, user: VerifiedUser):
                 status_code=403, detail=f"Unblock {person['username']} before adding them"
             )
 
-        # If they already asked you, asking them back makes you friends.
+        # They already asked, so accept
         if accept_request(db, person["id"], user["id"]):
             return to_person(person, "friends")
         try:
@@ -231,7 +221,7 @@ def accept_friend(username: str, user: VerifiedUser):
         return to_person(person, "friends")
 
 
-# Removes a friend, says no to a request, or takes back one you sent.
+# Also declines or cancels a request
 @router.delete("/api/friends/{username}", status_code=204)
 def remove_friend(username: str, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -247,7 +237,6 @@ def get_selected(user: CurrentUser):
         return list_selected(db, user["id"])
 
 
-# Swaps the whole group for this one. It's used until they change it again.
 @router.put("/api/me/selected-friends")
 def set_selected(selected: SelectedFriends, user: CurrentUser):
     with closing(connect()) as db, db:

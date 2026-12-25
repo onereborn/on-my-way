@@ -1,5 +1,4 @@
-# Saves a copy of the live database in backend/backups on your PC. Git ignores that folder.
-# Run it from the project folder:  backend\.venv\Scripts\python.exe backend\download_backup.py
+# Saves a copy of the live database in backend/backups
 import secrets
 import sqlite3
 import sys
@@ -16,23 +15,23 @@ FOLDER = Path(__file__).parent / "backups"
 
 
 def make_key():
-    # Only ever adds to the file. It starts a new line, in case the last one isn't finished.
+    # New line first, in case the file doesn't end with one
     with SETTINGS_FILE.open("a", encoding="utf-8") as file:
         file.write(f"\nBACKUP_KEY={secrets.token_urlsafe(32)}\n")
 
 
 def download(key: str) -> bytes:
-    address = get_setting("BACKUP_FROM") or LIVE_BACKEND  # BACKUP_FROM is only for testing.
+    address = get_setting("BACKUP_FROM") or LIVE_BACKEND  # BACKUP_FROM is for testing
     request = Request(f"{address}/api/backup", headers={"X-Backup-Key": key})
     try:
         with urlopen(request, timeout=60) as response:
             return response.read()
     except HTTPError as error:
         if error.code == 404:
-            sys.exit("The live back end doesn't have BACKUP_KEY yet. Add it, then redeploy.")
+            sys.exit("The live back end doesn't have BACKUP_KEY yet.")
         if error.code == 403:
-            sys.exit("The key in .env.local isn't the same as the one on Deployxa.")
-        sys.exit(f"The live back end had a problem ({error.code}). Try again in a minute.")
+            sys.exit("The live back end has a different BACKUP_KEY.")
+        sys.exit(f"The live back end had a problem ({error.code}).")
     except OSError as error:
         sys.exit(f"Couldn't reach the live back end: {error}")
 
@@ -50,9 +49,8 @@ def save(data: bytes):
         healthy = False
     if not healthy:
         file.unlink()
-        sys.exit("The download was damaged, so it wasn't kept. Try again.")
+        sys.exit("The download was damaged, so it wasn't kept.")
     print(f"Saved {users} accounts and {events} events in {file}")
-    print("It has people's emails in it, so don't share it or put it online.")
 
 
 if __name__ == "__main__":

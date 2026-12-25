@@ -10,9 +10,9 @@ def send_email(to: str, subject: str, text: str):
 
     if not address or not password:
         if is_online():
-            # Don't show it here, because the codes would end up in the hosting site's logs.
+            # Codes shouldn't end up in the host's logs
             raise OSError("EMAIL_ADDRESS or EMAIL_APP_PASSWORD is missing")
-        # No email set up yet, so show it in the backend window instead.
+        # No email set up, so print it instead
         print(f"\n--- Email to {to} ---\n{subject}\n\n{text}\n---\n", flush=True)
         return
 
