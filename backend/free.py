@@ -86,7 +86,10 @@ def get_free(search: FindFree, user: CurrentUser):
             ids.add(person["id"])
         marks = ", ".join("?" * len(ids))
         rows = db.execute(
-            f'SELECT start, "end" FROM events WHERE userId IN ({marks}) AND start < ?',
+            f"""
+            SELECT start, "end" FROM events
+            WHERE userId IN ({marks}) AND start < ? AND NOT skipped
+            """,
             (*ids, search.end.isoformat(timespec="minutes")),
         ).fetchall()
 
