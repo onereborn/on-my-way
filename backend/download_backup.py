@@ -19,9 +19,6 @@ def make_key():
     # Only ever adds to the file. It starts a new line, in case the last one isn't finished.
     with SETTINGS_FILE.open("a", encoding="utf-8") as file:
         file.write(f"\nBACKUP_KEY={secrets.token_urlsafe(32)}\n")
-    print("Made a secret key and saved it as BACKUP_KEY in .env.local.")
-    print("Now add BACKUP_KEY to the back end's variables on Deployxa, with the same value.")
-    print("Then redeploy the back end and run this again.")
 
 
 def download(key: str) -> bytes:
