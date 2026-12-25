@@ -272,6 +272,10 @@ create_table()
 
 # ---------- Calculations ----------
 
+# Only look up buses and trains this close to an event, as we can't do too many searches.
+SOON = timedelta(days=7)
+
+
 def to_text(time: NaiveDatetime) -> str:
     return time.isoformat(timespec="minutes")
 
@@ -286,6 +290,7 @@ def find_clashes(
     clashes = []
     seen = set()
     routes_work = True
+    today = datetime.now()
     ordered = sorted(events, key=lambda event: event.start)
     if not ordered:
         return clashes
@@ -296,7 +301,8 @@ def find_clashes(
         travel = event.travelMinutes
 
         on_map = previous.lat is not None and event.lat is not None
-        if routes_work and gap < 180 and on_map:
+        is_soon = timedelta(days=-1) < event.start - today < SOON
+        if routes_work and gap < 180 and on_map and (is_soon or mode != "transit"):
             try:
                 start, end = (previous.lat, previous.lng), (event.lat, event.lng)
                 route = get_my_route(user, start, end, mode, event.start)
@@ -309,10 +315,10 @@ def find_clashes(
         if gap < 0:
             message = f"{event.title} starts before {previous.title} ends."
         elif gap < travel:
-            message = (
-                f"{previous.title} ends {gap} min before {event.title} starts, "
-                f"but it takes {travel} min to get there."
-            )
+            problem = f"it takes {travel} min to get there."
+            if mode == "transit":  # They might have to wait for it, or get there early.
+                problem = f"you have to leave {travel} min before to get there by bus or train."
+            message = f"{previous.title} ends {gap} min before {event.title} starts, but {problem}"
         else:
             message = None
 

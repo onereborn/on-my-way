@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from codes import check_code, send_code, send_code_later
 from database import connect
 from emojis import is_one_emoji
+from routes import TravelMode
 from settings import is_online
 
 router = APIRouter()
@@ -79,7 +80,7 @@ class Picture(BaseModel):
 class ChangeSettings(BaseModel):
     # Send only the ones that changed, so two devices don't undo each other.
     theme: str = Field(default="blue", pattern=r"^[a-z]{1,20}$")
-    travel: Literal["walk", "bike", "drive"] = "walk"
+    travel: TravelMode = "walk"
     alertMinutes: int = Field(default=10, ge=1, le=120)
     clock: Literal["12", "24"] = "12"
     distance: Literal["km", "miles"] = "km"
