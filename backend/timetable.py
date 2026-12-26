@@ -10,6 +10,7 @@ from accounts import CurrentUser
 from calendar_file import CalendarFileError, read_calendar
 from database import connect
 from invites import tidy_invites
+from timetable_link import forget_link
 
 router = APIRouter()
 
@@ -93,7 +94,7 @@ def add_timetable(timetable: Timetable, user: CurrentUser):
     }
 
 
-# Only events from a file
+# Only events from a file or link
 @router.delete("/api/timetable", status_code=204)
 def delete_timetable(user: CurrentUser):
     with closing(connect()) as db, db:
@@ -101,5 +102,6 @@ def delete_timetable(user: CurrentUser):
             "DELETE FROM events WHERE userId = ? AND fileId IS NOT NULL", (user["id"],)
         ).rowcount
         tidy_invites(db)
-    if deleted == 0:
+        had_link = forget_link(db, user["id"])
+    if deleted == 0 and not had_link:
         raise HTTPException(status_code=404, detail="There's no timetable to delete")

@@ -6,12 +6,13 @@ from contextlib import closing
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from accounts import CurrentUser
 from calendar_file import find_zone
 from database import connect
+from timetable_link import check_link
 
 router = APIRouter()
 
@@ -146,7 +147,7 @@ def delete_calendar_link(user: CurrentUser):
 
 # No login here, so no travel times or home address
 @router.get("/api/calendar/{code}.ics")
-def read_calendar_link(code: str):
+def read_calendar_link(code: str, tasks: BackgroundTasks):
     with closing(connect()) as db:
         link = db.execute("SELECT * FROM calendarLinks WHERE code = ?", (code,)).fetchone()
         zone = link and find_zone(link["zone"])
@@ -165,6 +166,7 @@ def read_calendar_link(code: str):
             "SELECT * FROM deadlines WHERE userId = ? AND NOT done ORDER BY dueDate",
             (link["userId"],),
         ).fetchall()
+    tasks.add_task(check_link, link["userId"])
     return Response(
         write_calendar(events, deadlines, zone),
         media_type="text/calendar",
