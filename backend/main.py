@@ -20,10 +20,12 @@ from friends import router as friends_router
 from groups import router as groups_router
 from invites import change_event, tidy_invites
 from invites import router as invites_router
+from leave_alerts import run_alerts
 from lifts import router as lifts_router
 from links import router as links_router
 from meet import router as meet_router
 from my_account import router as my_account_router
+from notifications import router as notifications_router
 from on_time import router as on_time_router
 from places import router as places_router
 from progress import router as progress_router
@@ -39,7 +41,7 @@ from votes import router as votes_router
 from ways import get_my_route
 from ways import router as ways_router
 
-app = FastAPI(title="OnMyWay")
+app = FastAPI(title="OnMyWay", lifespan=run_alerts)
 app.include_router(accounts_router)
 app.include_router(backup_router)
 app.include_router(blocks_router)
@@ -53,6 +55,7 @@ app.include_router(lifts_router)
 app.include_router(links_router)
 app.include_router(meet_router)
 app.include_router(my_account_router)
+app.include_router(notifications_router)
 app.include_router(on_time_router)
 app.include_router(places_router)
 app.include_router(progress_router)

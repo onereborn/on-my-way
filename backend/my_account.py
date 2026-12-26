@@ -122,6 +122,7 @@ def delete_account(request: DeleteAccount, user: CurrentUser, response: Response
             "events", "invites", "removedGuests", "votes", "meetStarts", "lifts",
             "deadlines", "deadlineShares", "calendarLinks",
             "timetableLinks", "linkedClasses",
+            "notificationDevices", "sentNotifications",
             "sessions", "codes", "trips", "onTime", "ways",
         ):
             db.execute(f"DELETE FROM {table} WHERE userId = ?", (user["id"],))
