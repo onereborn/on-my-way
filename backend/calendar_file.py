@@ -278,6 +278,7 @@ def read_calendar(text: str, zone_name: str, first_day: date, last_day: date) ->
             file_id = hashlib.sha256(f"{uid} {usual or at}".encode()).hexdigest()[:32]
             events[file_id] = {
                 "fileId": file_id,
+                "uid": uid,
                 "title": title,
                 "place": read_words(event, "LOCATION", "No place given"),
                 "start": at,

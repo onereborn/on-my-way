@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_validator
 
 from accounts import CurrentUser, MaybeUser
@@ -31,6 +31,8 @@ from routes import TravelMode
 from shared_deadlines import router as shared_deadlines_router
 from skips import router as skips_router
 from timetable import router as timetable_router
+from timetable_link import check_link
+from timetable_link import router as timetable_link_router
 from updates import router as updates_router
 from votes import router as votes_router
 from ways import get_my_route
@@ -56,6 +58,7 @@ app.include_router(rain_router)
 app.include_router(shared_deadlines_router)
 app.include_router(skips_router)
 app.include_router(timetable_router)
+app.include_router(timetable_link_router)
 app.include_router(updates_router)
 app.include_router(votes_router)
 app.include_router(ways_router)
@@ -340,7 +343,8 @@ def get_clashes(events: list[TimedEvent], user: MaybeUser, mode: TravelMode = "w
 
 
 @app.get("/api/events")
-def list_events(user: CurrentUser):
+def list_events(user: CurrentUser, tasks: BackgroundTasks):
+    tasks.add_task(check_link, user["id"])
     with closing(connect()) as db:
         rows = db.execute(
             f"{EVENTS_WITH_HOST} WHERE userId = ? AND NOT skipped ORDER BY start", (user["id"],)
