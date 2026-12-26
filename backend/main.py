@@ -28,6 +28,7 @@ from places import router as places_router
 from progress import router as progress_router
 from rain import router as rain_router
 from routes import TravelMode
+from shared_deadlines import router as shared_deadlines_router
 from skips import router as skips_router
 from timetable import router as timetable_router
 from updates import router as updates_router
@@ -52,6 +53,7 @@ app.include_router(my_account_router)
 app.include_router(places_router)
 app.include_router(progress_router)
 app.include_router(rain_router)
+app.include_router(shared_deadlines_router)
 app.include_router(skips_router)
 app.include_router(timetable_router)
 app.include_router(updates_router)

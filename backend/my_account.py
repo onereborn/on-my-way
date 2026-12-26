@@ -20,6 +20,7 @@ from accounts import (
 )
 from codes import check_code, send_code
 from database import connect
+from deadlines import tidy_deadlines
 from invites import tidy_invites
 
 router = APIRouter()
@@ -119,7 +120,7 @@ def delete_account(request: DeleteAccount, user: CurrentUser, response: Response
     with closing(connect()) as db, db:
         for table in (
             "events", "invites", "removedGuests", "votes", "meetStarts", "lifts",
-            "deadlines", "calendarLinks",
+            "deadlines", "deadlineShares", "calendarLinks",
             "sessions", "codes", "trips", "ways",
         ):
             db.execute(f"DELETE FROM {table} WHERE userId = ?", (user["id"],))
@@ -137,4 +138,5 @@ def delete_account(request: DeleteAccount, user: CurrentUser, response: Response
         db.execute("DELETE FROM users WHERE id = ?", (user["id"],))
         # Remove their events from guests' calendars
         tidy_invites(db)
+        tidy_deadlines(db)
     response.delete_cookie("session", **cookie_rules())

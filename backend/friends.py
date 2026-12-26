@@ -105,7 +105,7 @@ def find_friends(db: sqlite3.Connection, user_id: str, usernames: list[str]) -> 
     return ids
 
 
-# Also removes them from each other's groups and events
+# Also removes them from each other's groups, events and deadlines
 def cut_ties(db: sqlite3.Connection, my_id: str, their_id: str) -> bool:
     removed = db.execute(
         "DELETE FROM friendships WHERE (fromId = ? AND toId = ?) OR (fromId = ? AND toId = ?)",
@@ -120,6 +120,12 @@ def cut_ties(db: sqlite3.Connection, my_id: str, their_id: str) -> bool:
         for table in ("invites", "updates", "meetStarts", "lifts"):
             db.execute(f"DELETE FROM {table} WHERE userId = ? AND eventId IN {hosted}", ids)
         db.execute(f"DELETE FROM events WHERE userId = ? AND hostEventId IN {hosted}", ids)
+        owned = "(SELECT id FROM deadlines WHERE userId = ?)"
+        db.execute(f"DELETE FROM deadlineShares WHERE userId = ? AND deadlineId IN {owned}", ids)
+        db.execute(
+            f"UPDATE deadlines SET originalId = NULL WHERE userId = ? AND originalId IN {owned}",
+            ids,
+        )
     return removed == 1
 
 
