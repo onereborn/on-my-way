@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from settings import SETTINGS_FILE, get_setting
 
 LIVE_BACKEND = "https://on-my-way.deployxa.online"
+USER_AGENT = "OnMyWay backup"  # Python's usual one is blocked by Cloudflare
 FOLDER = Path(__file__).parent / "backups"
 
 
@@ -22,14 +23,15 @@ def make_key():
 
 def download(key: str) -> bytes:
     address = get_setting("BACKUP_FROM") or LIVE_BACKEND  # BACKUP_FROM is for testing
-    request = Request(f"{address}/api/backup", headers={"X-Backup-Key": key})
+    headers = {"X-Backup-Key": key, "User-Agent": USER_AGENT}
+    request = Request(f"{address}/api/backup", headers=headers)
     try:
         with urlopen(request, timeout=60) as response:
             return response.read()
     except HTTPError as error:
         if error.code == 404:
             sys.exit("The live back end doesn't have BACKUP_KEY yet.")
-        if error.code == 403:
+        if error.code == 403 and b"That key is wrong" in error.read():
             sys.exit("The live back end has a different BACKUP_KEY.")
         sys.exit(f"The live back end had a problem ({error.code}).")
     except OSError as error:
