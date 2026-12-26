@@ -21,6 +21,7 @@ MOST_SEARCHES = 700  # Per day, for everyone
 WAIT_AFTER_ERROR = 60  # Seconds
 KEEP_FOR = 12 * 60 * 60
 KEEP_SOON_FOR = 10 * 60  # Buses can be late
+SOON = 3 * 60 * 60
 
 LONGEST_WAIT = timedelta(hours=2)  # Arriving earlier than this is no use
 CHANGE_COST = timedelta(minutes=5)  # A change has to save more than this
@@ -214,10 +215,14 @@ def find_journeys(start: Spot, end: Spot, when: datetime, arriving: bool = True)
             searches.append(now)
             journeys = try_asking(search, start, end, when, arriving)
 
-            is_soon = abs(when - get_time_at(end)) < timedelta(hours=3)
+            left = (when - get_time_at(end)).total_seconds()
             for old in [old for old, (until, *_) in saved.items() if now >= until]:
                 del saved[old]
-            keep_for = KEEP_SOON_FOR if is_soon or not arriving else KEEP_FOR
+            keep_for = KEEP_FOR
+            if not arriving or abs(left) < SOON:
+                keep_for = KEEP_SOON_FOR
+            elif left > 0:
+                keep_for = max(KEEP_SOON_FOR, min(KEEP_FOR, left - SOON))  # Until it's soon
             saved[key] = (now + keep_for, when, journeys)
 
     if journeys is None:
