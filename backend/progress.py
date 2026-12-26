@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, NaiveDatetime
 
 from accounts import CurrentUser
 from database import connect
+from on_time import guess_arrival, save_result
 from routes import TravelMode
 from updates import follow_update
 from ways import (
@@ -51,10 +52,18 @@ def create_table():
                 seenAt TEXT NOT NULL,
                 leftAt TEXT,
                 saidLeft INTEGER NOT NULL DEFAULT 0,
-                arrivedAt TEXT
+                arrivedAt TEXT,
+                reportedAt TEXT,
+                status TEXT,
+                arriveAt TEXT
             )
             """
         )
+        # Columns added later, about their last report
+        columns = [row["name"] for row in db.execute("PRAGMA table_info(trips)")]
+        for column in ("reportedAt", "status", "arriveAt"):
+            if column not in columns:
+                db.execute(f"ALTER TABLE trips ADD COLUMN {column} TEXT")
 
 
 create_table()
@@ -68,7 +77,7 @@ def load_trip(user_id: str, event_id: str) -> dict | None:
     if row is None:
         return None
     trip = dict(row)
-    for name in ("seenAt", "leftAt", "arrivedAt"):
+    for name in ("seenAt", "leftAt", "arrivedAt", "reportedAt", "arriveAt"):
         trip[name] = trip[name] and datetime.fromisoformat(trip[name])
     return trip
 
@@ -78,7 +87,10 @@ def save_trip(trip: dict):
         db.execute(
             """
             INSERT OR REPLACE INTO trips
-            VALUES (:userId, :eventId, :fromLat, :fromLng, :seenAt, :leftAt, :saidLeft, :arrivedAt)
+                (userId, eventId, fromLat, fromLng, seenAt, leftAt, saidLeft, arrivedAt,
+                reportedAt, status, arriveAt)
+            VALUES (:userId, :eventId, :fromLat, :fromLng, :seenAt, :leftAt, :saidLeft, :arrivedAt,
+                :reportedAt, :status, :arriveAt)
             """,
             {
                 name: value.isoformat(timespec="minutes") if isinstance(value, datetime) else value
@@ -226,7 +238,8 @@ def report_progress(event_id: str, report: Report, user: CurrentUser):
 
     trip = load_trip(user["id"], event_id)
     if trip is None:
-        trip = {"userId": user["id"], "eventId": event_id, "arrivedAt": None}
+        names = ("arrivedAt", "reportedAt", "status", "arriveAt")
+        trip = {"userId": user["id"], "eventId": event_id, **dict.fromkeys(names)}
         wait_at(trip, here, now)
     # Event moved, or button pressed by mistake
     if report.left is False or (trip["arrivedAt"] and trip["arrivedAt"] < start - EARLY):
@@ -257,7 +270,6 @@ def report_progress(event_id: str, report: Report, user: CurrentUser):
             lambda spot: get_my_route(user, spot, place, report.mode, start),
         )
         leave_by = start - timedelta(minutes=total)
-    save_trip(trip)
 
     arrive_at = now + timedelta(minutes=left)
     if trip["arrivedAt"]:
@@ -274,6 +286,14 @@ def report_progress(event_id: str, report: Report, user: CurrentUser):
 
     late = max(0, to_minutes(arrive_at - start))
     follow_update(event, user["id"], status, late)
+
+    left_late = None
+    if status == "onTheWay":
+        left_late = max(0, to_minutes(trip["leftAt"] - leave_by))
+    got_there = guess_arrival(trip, now, start) if trip["arrivedAt"] else arrive_at
+    save_result(event, report.mode, trip, status, now, got_there, left_late)
+    trip.update(reportedAt=now, status=status, arriveAt=arrive_at)
+    save_trip(trip)
 
     progress = 0
     if status == "arrived":

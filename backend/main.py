@@ -24,6 +24,7 @@ from lifts import router as lifts_router
 from links import router as links_router
 from meet import router as meet_router
 from my_account import router as my_account_router
+from on_time import router as on_time_router
 from places import router as places_router
 from progress import router as progress_router
 from rain import router as rain_router
@@ -52,6 +53,7 @@ app.include_router(lifts_router)
 app.include_router(links_router)
 app.include_router(meet_router)
 app.include_router(my_account_router)
+app.include_router(on_time_router)
 app.include_router(places_router)
 app.include_router(progress_router)
 app.include_router(rain_router)
