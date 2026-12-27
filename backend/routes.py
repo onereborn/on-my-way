@@ -1,11 +1,14 @@
 import json
 import math
 import time
-from functools import lru_cache
+from contextlib import closing
 from threading import Lock
 from typing import Literal
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+
+from database import connect
+from saved_answers import ShortQueue, remember
 
 RoadMode = Literal["walk", "bike", "drive"]
 TravelMode = Literal["walk", "bike", "drive", "transit"]
@@ -16,6 +19,7 @@ USER_AGENT = "student-calendar-hackathon-app/0.1"
 SERVICE_MODES = {"walk": "foot", "bike": "bike", "drive": "car"}
 MAX_METERS_FROM_ROAD = 1000
 
+route_queue = ShortQueue()
 route_lock = Lock()
 last_request = 0.0
 
@@ -25,7 +29,7 @@ def ask(url: str) -> dict | None:
     global last_request
 
     # Max one request a second
-    with route_lock:
+    with route_queue, route_lock:
         time.sleep(max(0, last_request + 1 - time.monotonic()))
         request = Request(url, headers={"User-Agent": USER_AGENT})
         try:
@@ -39,8 +43,20 @@ def ask(url: str) -> dict | None:
             last_request = time.monotonic()
 
 
+# Somebody's home or event. Anywhere else could be where someone is right now
+def is_saved_place(stop: str) -> bool:
+    with closing(connect()) as db:
+        return db.execute(
+            """
+            SELECT EXISTS (SELECT 1 FROM events WHERE printf('%.5f,%.5f', lng, lat) = ?1)
+                OR EXISTS (SELECT 1 FROM users WHERE printf('%.5f,%.5f', homeLng, homeLat) = ?1)
+            """,
+            (stop,),
+        ).fetchone()[0] == 1
+
+
 # Stops are "lng,lat"
-@lru_cache(maxsize=200)
+@remember(can_save=lambda start, *others: is_saved_place(start))
 def find_routes(
     start: str, end: str, mode: str, through: str = "", other_ways: bool = False
 ) -> list[dict]:
@@ -71,11 +87,11 @@ def find_routes(
     ]
 
 
-# (minutes, km) or None for each trip
-@lru_cache(maxsize=200)
+# [minutes, km] or None for each trip. Never saved, as it's from where people are coming from
+@remember(can_save=lambda *details: False)
 def find_times(
     starts: tuple[str, ...], ends: tuple[str, ...], mode: str
-) -> list[list[tuple[int, float] | None]]:
+) -> list[list[list[float] | None]]:
     url = TIMES_URL.format(mode=SERVICE_MODES[mode], stops=";".join(starts + ends))
     numbers = [str(number) for number in range(len(starts) + len(ends))]
     url += "?annotations=duration,distance"
@@ -90,7 +106,7 @@ def find_times(
 
     return [
         [
-            (math.ceil(seconds / 60), round(meters / 1000, 1))
+            [math.ceil(seconds / 60), round(meters / 1000, 1)]
             if seconds is not None and is_near(start) and is_near(end)
             else None
             for seconds, meters, end in zip(times, distances, data["destinations"])

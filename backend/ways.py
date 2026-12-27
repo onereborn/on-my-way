@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, NaiveDatetime, model_validator
 from accounts import CurrentUser, MaybeUser
 from database import connect
 from routes import RoadMode, TravelMode, find_routes
+from saved_answers import TooBusy
 from traffic import drive_minutes
 from transit import find_journeys, get_time_at, make_journey, make_step
 
@@ -177,6 +178,10 @@ def ask_for_routes(
     middle = to_stop(through) if through else ""
     try:
         routes = find_routes(to_stop(start), to_stop(end), mode, middle, other_ways)
+    except TooBusy:
+        raise HTTPException(
+            status_code=502, detail="Lots of people want directions. Try again in a few seconds"
+        )
     except (OSError, ValueError, KeyError, IndexError):
         raise HTTPException(status_code=502, detail="Directions aren't working right now")
     if not routes:
