@@ -25,6 +25,7 @@ from lifts import router as lifts_router
 from links import router as links_router
 from meet import router as meet_router
 from my_account import router as my_account_router
+from my_data import router as my_data_router
 from notifications import router as notifications_router
 from on_time import router as on_time_router
 from places import router as places_router
@@ -55,6 +56,7 @@ app.include_router(lifts_router)
 app.include_router(links_router)
 app.include_router(meet_router)
 app.include_router(my_account_router)
+app.include_router(my_data_router)
 app.include_router(notifications_router)
 app.include_router(on_time_router)
 app.include_router(places_router)
