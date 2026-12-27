@@ -22,6 +22,8 @@ from codes import check_code, send_code
 from database import connect
 from deadlines import tidy_deadlines
 from invites import tidy_invites
+from saved_answers import forget_spot
+from ways import to_stop
 
 router = APIRouter()
 
@@ -141,4 +143,6 @@ def delete_account(request: DeleteAccount, user: CurrentUser, response: Response
         # Remove their events from guests' calendars
         tidy_invites(db)
         tidy_deadlines(db)
+        if user["home"]:
+            forget_spot(db, to_stop((user["home"]["lat"], user["home"]["lng"])))
     response.delete_cookie("session", **cookie_rules())

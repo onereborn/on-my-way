@@ -19,10 +19,10 @@ def copy_database() -> bytes:
         with closing(connect()) as db, closing(sqlite3.connect(file)) as copy:
             # Safe to run while the database is in use
             db.backup(copy)
-            # Leave out logins, codes and what's needed to send notifications
+            # Leave out logins, codes, what's needed to send notifications and saved directions
             for table in (
                 "sessions", "codes", "loginTries",
-                "notificationDevices", "sentNotifications", "pushKey",
+                "notificationDevices", "sentNotifications", "pushKey", "savedAnswers",
             ):
                 copy.execute(f"DELETE FROM {table}")
             copy.commit()
