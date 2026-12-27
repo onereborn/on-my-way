@@ -38,18 +38,39 @@ You can also open a friend's calendar to see when they're busy. For each of your
 
 ## What's next
 
-These work in the back end, and we're adding them to the website next:
+These work in the back end, and we're adding them to the website next.
+
+### Getting there
 
 - showing when you'll arrive and how far you've got, once you've left
-- telling everyone you're on your way or running late
 - picking another way to go, like when a road is blocked
-- events that repeat every week, and inviting people to all of them at once
+- bus and train times
+- rain warnings when you're walking or biking
+- phone notifications when it's time to leave, if you turn them on
+- how often you're on time, and which trips make you late
+
+### Your calendar
+
+- events that repeat every week, with weeks you can skip, like half term
+- your class timetable, from a calendar file or a link that keeps it up to date
+- deadlines, like homework, that you can share with friends on the same course
+- seeing your events in Google or Apple Calendar
+- event types, like class, work and social, and notes, like what to bring
+
+### Meeting up
+
+- telling everyone you're on your way or running late
 - saving a group of friends, like your football team, to invite them together
+- inviting people to every week of a weekly event at once
 - invite links, so anyone in a group chat can join
-- notes on an event, like what to bring
-- event types, like class, work and social
-- adding your class timetable from a calendar file
-- blocking someone
+- voting on a time or place
+- finding somewhere to meet that's about the same trip for everyone
+- sharing lifts, with who's driving and who needs a seat
+
+### Your account
+
+- blocking or reporting someone
+- downloading everything saved about you
 - changing your account details, or deleting your account
 
 Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full list.
@@ -58,7 +79,7 @@ Our [roadmap](https://github.com/onereborn/on-my-way/issues/11) has the full lis
 
 The website is in `app/`. It uses Next.js, React, TypeScript and Tailwind CSS, with Leaflet and MapLibre for the map.
 
-The back end is in `backend/`. It's written in Python with FastAPI and SQLite, and it's the part that finds places, gets the travel time and works out when you should leave. It also looks after accounts, friends and invites.
+The back end is in `backend/`. It's written in Python with FastAPI and SQLite, and it's the part that finds places, gets the travel time and works out when you should leave. It also looks after accounts, friends, invites and notifications. Place searches and most directions are saved for a month, so it doesn't keep asking the map services the same thing.
 
 ## Run it yourself
 
@@ -121,7 +142,7 @@ You can also try the back end by itself at http://localhost:8000/docs.
 
 ### Sending real emails (optional)
 
-If you want the codes to arrive by email, make a file called `.env.local` in the project folder. Put in a Gmail address and an [app password](https://myaccount.google.com/apppasswords) for it. Git ignores this file, so it won't get uploaded.
+If you want the codes to arrive by email, make a file called `.env.local` in the project folder. Put in a Gmail address and an [app password](https://myaccount.google.com/apppasswords) for it. Git ignores this file, so it won't get uploaded. If someone gets reported, the report goes to this address too.
 
 ```text
 EMAIL_ADDRESS=you@gmail.com
@@ -136,6 +157,8 @@ EMAIL_APP_PASSWORD=your-app-password
 ## Credits
 
 The places and routes come from [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through [Nominatim](https://nominatim.org) and the [FOSSGIS routing service](https://routing.openstreetmap.de). The map itself is from [OpenFreeMap](https://openfreemap.org). Usual traffic is based on the [TomTom Traffic Index](https://www.tomtom.com/traffic-index/).
+
+Bus and train times come from [Transitous](https://transitous.org) and [its sources](https://transitous.org/sources/). Rain forecasts are from [Open-Meteo](https://open-meteo.com/).
 
 ## License
 
