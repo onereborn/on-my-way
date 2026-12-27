@@ -31,6 +31,7 @@ from on_time import router as on_time_router
 from places import router as places_router
 from progress import router as progress_router
 from rain import router as rain_router
+from reports import router as reports_router
 from routes import TravelMode
 from shared_deadlines import router as shared_deadlines_router
 from skips import router as skips_router
@@ -62,6 +63,7 @@ app.include_router(on_time_router)
 app.include_router(places_router)
 app.include_router(progress_router)
 app.include_router(rain_router)
+app.include_router(reports_router)
 app.include_router(shared_deadlines_router)
 app.include_router(skips_router)
 app.include_router(timetable_router)

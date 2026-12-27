@@ -22,6 +22,7 @@ from codes import check_code, send_code
 from database import connect
 from deadlines import tidy_deadlines
 from invites import tidy_invites
+from reports import forget_reports
 from saved_answers import forget_spot
 from ways import to_stop
 
@@ -139,6 +140,7 @@ def delete_account(request: DeleteAccount, user: CurrentUser, response: Response
             """,
             (user["id"],),
         )
+        forget_reports(db, user["id"])
         db.execute("DELETE FROM users WHERE id = ?", (user["id"],))
         # Remove their events from guests' calendars
         tidy_invites(db)

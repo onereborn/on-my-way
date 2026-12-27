@@ -14,10 +14,10 @@ router = APIRouter()
 
 LEFT_OUT = (
     "Your password, login codes and private links aren't in this file, in case someone else "
-    "opens it. Neither are things other people have done, like blocking you."
+    "opens it. Neither are things other people have done, like blocking or reporting someone."
 )
 YES_OR_NO = {"skipped", "done", "saidLeft", "early", "leaveNow"}
-TIMES = {"checkedAt", "addedAt", "expires"}  # Saved as seconds since 1970
+TIMES = {"checkedAt", "addedAt", "expires", "sentAt"}  # Saved as seconds since 1970
 
 
 # Their username, unless they've blocked whoever is asking
@@ -221,6 +221,14 @@ def list_people(db: sqlite3.Connection, me: str) -> dict:
         "selectedFriends": names(selected),
         "groups": groups,
         "blocked": names(blocked),
+        "reportsSent": find(
+            db,
+            me,
+            """
+            SELECT username, reason, details, sentAt FROM reports
+            WHERE fromId = :me ORDER BY sentAt
+            """,
+        ),
     }
 
 
