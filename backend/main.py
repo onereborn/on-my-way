@@ -122,10 +122,15 @@ class NewEvent(EventDetails):
 
 
 class AddEvent(NewEvent):
-    repeatUntil: date | None = None  # Weekly, up to this day
+    repeatUntil: date | None = None  # Up to and including this day
+    repeatEvery: Literal["day", "weekday", "week", "twoWeeks"] | None = None  # None = week
 
     @model_validator(mode="after")
     def check_repeat(self):
+        if self.repeatEvery is not None and self.repeatUntil is None:
+            raise ValueError("Pick the day it stops repeating")
+        if self.repeatEvery == "weekday" and self.start.weekday() > 4:
+            raise ValueError("It has to start on a weekday to repeat every weekday")
         if self.repeatUntil is not None:
             days = (self.repeatUntil - self.start.date()).days
             if days < 0:
@@ -258,6 +263,18 @@ def check_guest_edit(old: sqlite3.Row, new: NewEvent):
         raise HTTPException(status_code=403, detail=f"Only {old['host']} can share this event")
 
 
+# How many days after the first one each repeat is
+def list_repeats(event: AddEvent) -> list[int]:
+    if event.repeatUntil is None:
+        return [0]
+    days = (event.repeatUntil - event.start.date()).days
+    step = {"day": 1, "weekday": 1, "twoWeeks": 14}.get(event.repeatEvery, 7)
+    repeats = range(0, days + 1, step)
+    if event.repeatEvery == "weekday":
+        return [day for day in repeats if (event.start.weekday() + day) % 7 < 5]
+    return list(repeats)
+
+
 # None = unchanged
 def to_changes(event: NewEvent) -> dict:
     changes = event.model_dump(exclude={"start", "end"})
@@ -327,7 +344,7 @@ def find_clashes(
         else:
             message = None
 
-        # Only report a weekly clash once
+        # Only report a repeating clash once
         clash = (previous.seriesId or previous.id, event.seriesId or event.id, message)
         if message and clash not in seen:
             seen.add(clash)
@@ -374,19 +391,17 @@ def list_events(user: CurrentUser, tasks: BackgroundTasks):
 
 @app.post("/api/events", status_code=201)
 def add_event(event: AddEvent, user: CurrentUser):
-    repeats = 0
-    if event.repeatUntil is not None:
-        repeats = (event.repeatUntil - event.start.date()).days // 7
+    repeats = list_repeats(event)
     first_id = str(uuid4())
-    series_id = str(uuid4()) if repeats else None
+    series_id = str(uuid4()) if len(repeats) > 1 else None
 
-    # One row per week
+    # One row per repeat
     rows = []
-    for week in range(repeats + 1):
-        later = timedelta(weeks=week)
+    for days in repeats:
+        later = timedelta(days=days)
         rows.append(
             (
-                first_id if week == 0 else str(uuid4()),
+                first_id if days == 0 else str(uuid4()),
                 event.title,
                 event.place,
                 to_text(event.start + later),
@@ -499,7 +514,7 @@ def edit_event(event_id: str, event: NewEvent, user: CurrentUser):
         return to_event(get_my_event(db, event_id, user["id"]))
 
 
-# Applies whatever changed to every week
+# Applies whatever changed to every repeat
 @app.put("/api/events/{event_id}/series")
 def edit_series(event_id: str, event: NewEvent, user: CurrentUser):
     with closing(connect()) as db, db:
@@ -507,7 +522,7 @@ def edit_series(event_id: str, event: NewEvent, user: CurrentUser):
         if old["seriesId"] is None:
             raise HTTPException(status_code=400, detail="This event doesn't repeat")
 
-        # Weeks with their own room or time keep it
+        # Ones with their own room or time keep it
         new = to_changes(event)
         changes = {name: value for name, value in new.items() if value != old[name]}
         if changes.keys() & {"place", "lat", "lng"}:
