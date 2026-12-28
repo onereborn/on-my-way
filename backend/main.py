@@ -111,6 +111,8 @@ class NewEvent(EventDetails):
     type: EventType | None = None
     # "" clears them
     notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+    # "usual" goes back to the one in Settings
+    travel: TravelMode | Literal["usual"] | None = None
 
     @model_validator(mode="after")
     def check_year(self):
@@ -136,6 +138,7 @@ class AddEvent(NewEvent):
 class CalendarEvent(EventDetails):
     id: str
     seriesId: str | None = None  # Shared by every repeat
+    travel: TravelMode | None = None  # None = the usual one
 
 
 class TimedEvent(CalendarEvent):
@@ -163,7 +166,8 @@ def create_table():
                 hostEventId TEXT,
                 fileId TEXT,
                 notes TEXT,
-                skipped INTEGER NOT NULL DEFAULT 0
+                skipped INTEGER NOT NULL DEFAULT 0,
+                travel TEXT
             )
             """
         )
@@ -180,6 +184,7 @@ def create_table():
             ("fileId", "TEXT"),  # From a calendar file
             ("notes", "TEXT"),
             ("skipped", "INTEGER NOT NULL DEFAULT 0"),
+            ("travel", "TEXT"),
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
@@ -236,7 +241,7 @@ def to_friends_event(row: sqlite3.Row) -> dict:
 
 
 def check_guest_edit(old: sqlite3.Row, new: NewEvent):
-    # Guests can only change the type
+    # Guests can only change the type and how they travel
     if old["hostEventId"] is None:
         return
     before = (
@@ -258,11 +263,13 @@ def to_changes(event: NewEvent) -> dict:
     changes = event.model_dump(exclude={"start", "end"})
     changes["start"] = to_text(event.start)
     changes["end"] = to_text(event.end) if event.end else None
-    for name in ("sharedWith", "type", "notes"):
+    for name in ("sharedWith", "type", "notes", "travel"):
         if changes[name] is None:
             del changes[name]
     if changes.get("notes") == "":
         changes["notes"] = None
+    if changes.get("travel") == "usual":
+        changes["travel"] = None
     return changes
 
 
@@ -281,6 +288,7 @@ def leave_by(start: NaiveDatetime, travel_minutes: int) -> NaiveDatetime:
     return start - timedelta(minutes=travel_minutes)
 
 
+# mode is for events that don't have their own
 def find_clashes(
     events: list[TimedEvent], mode: TravelMode, user: dict | None = None
 ) -> list[dict]:
@@ -296,13 +304,14 @@ def find_clashes(
     for event in ordered[1:]:
         gap = int((event.start - previous.end).total_seconds() // 60)
         travel = event.travelMinutes
+        how = event.travel or mode
 
         on_map = previous.lat is not None and event.lat is not None
         is_soon = timedelta(days=-1) < event.start - today < SOON
-        if routes_work and gap < 180 and on_map and (is_soon or mode != "transit"):
+        if routes_work and gap < 180 and on_map and (is_soon or how != "transit"):
             try:
                 start, end = (previous.lat, previous.lng), (event.lat, event.lng)
-                route = get_my_route(user, start, end, mode, event.start)
+                route = get_my_route(user, start, end, how, event.start)
                 travel = route["minutes"]
             except HTTPException as error:
                 # Use the typed minutes, and stop asking if directions are down
@@ -312,7 +321,7 @@ def find_clashes(
             message = f"{event.title} starts before {previous.title} ends."
         elif gap < travel:
             problem = f"it takes {travel} min to get there."
-            if mode == "transit":  # Includes waiting
+            if how == "transit":  # Includes waiting
                 problem = f"you have to leave {travel} min before to get there by bus or train."
             message = f"{previous.title} ends {gap} min before {event.title} starts, but {problem}"
         else:
@@ -391,6 +400,7 @@ def add_event(event: AddEvent, user: CurrentUser):
                 event.sharedWith or "nobody",
                 event.type or "other",
                 event.notes or None,
+                None if event.travel == "usual" else event.travel,
             )
         )
 
@@ -399,8 +409,8 @@ def add_event(event: AddEvent, user: CurrentUser):
             """
             INSERT INTO events
                 (id, title, place, start, "end", travelMinutes, readyMinutes,
-                lat, lng, seriesId, userId, sharedWith, type, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                lat, lng, seriesId, userId, sharedWith, type, notes, travel)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             rows,
         )
@@ -463,7 +473,7 @@ def get_trip(
     user: CurrentUser,
     fromLat: float = Query(ge=-90, le=90),
     fromLng: float = Query(ge=-180, le=180),
-    mode: TravelMode = "walk",
+    mode: TravelMode | None = None,  # None = the event's own, or walking
 ):
     with closing(connect()) as db:
         row = db.execute(
@@ -476,7 +486,7 @@ def get_trip(
 
     start = datetime.fromisoformat(row["start"])
     here, there = (fromLat, fromLng), (row["lat"], row["lng"])
-    route = get_my_route(user, here, there, mode, start)
+    route = get_my_route(user, here, there, mode or row["travel"] or "walk", start)
     leave_time = leave_by(start, route["minutes"])
     return {"leaveBy": to_text(leave_time), **route}
 

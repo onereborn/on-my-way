@@ -62,7 +62,7 @@ def list_events(db: sqlite3.Connection, me: str) -> list[dict]:
         me,
         f"""
         SELECT events.id, title, place, start, "end", lat, lng, type, notes, sharedWith, skipped,
-            travelMinutes, readyMinutes, seriesId, fileId AS timetableId,
+            travelMinutes, readyMinutes, travel, seriesId, fileId AS timetableId,
             {name_of("(SELECT userId FROM events AS hosted WHERE hosted.id = events.hostEventId)")}
                 AS host
         FROM events WHERE userId = :me ORDER BY start
