@@ -35,6 +35,7 @@ from reports import router as reports_router
 from routes import TravelMode
 from shared_deadlines import router as shared_deadlines_router
 from skips import router as skips_router
+from suspensions import router as suspensions_router
 from timetable import router as timetable_router
 from timetable_link import check_link
 from timetable_link import router as timetable_link_router
@@ -66,6 +67,7 @@ app.include_router(rain_router)
 app.include_router(reports_router)
 app.include_router(shared_deadlines_router)
 app.include_router(skips_router)
+app.include_router(suspensions_router)
 app.include_router(timetable_router)
 app.include_router(timetable_link_router)
 app.include_router(updates_router)

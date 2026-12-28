@@ -15,7 +15,7 @@ from codes import check_code, send_code, send_code_later
 from database import connect
 from emojis import is_one_emoji
 from routes import TravelMode
-from settings import is_online
+from settings import get_setting, is_online
 
 router = APIRouter()
 
@@ -110,7 +110,8 @@ def create_tables():
                 homeLng REAL,
                 pictureEmoji TEXT,
                 pictureColour TEXT,
-                settings TEXT
+                settings TEXT,
+                suspendedAt INTEGER
             )
             """
         )
@@ -124,6 +125,7 @@ def create_tables():
             ("pictureEmoji", "TEXT"),
             ("pictureColour", "TEXT"),
             ("settings", "TEXT"),  # JSON
+            ("suspendedAt", "INTEGER"),
         ):
             if column not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {column} {kind}")
@@ -211,7 +213,19 @@ def cookie_rules() -> dict:
     return {"httponly": True, "samesite": "lax", "secure": is_online()}
 
 
+def check_suspended(db: sqlite3.Connection, user_id: str):
+    row = db.execute("SELECT suspendedAt FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row["suspendedAt"] is None:
+        return
+    problem = "This account has been suspended."
+    address = get_setting("EMAIL_ADDRESS")
+    if address:
+        problem += f" Email {address} if you think that's a mistake"
+    raise HTTPException(status_code=403, detail=problem)
+
+
 def start_session(db: sqlite3.Connection, response: Response, user_id: str):
+    check_suspended(db, user_id)
     token = secrets.token_urlsafe(32)
     now = int(time.time())
     db.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
@@ -244,7 +258,7 @@ def current_user(session: SessionCookie = None) -> dict:
             """
             SELECT users.*
             FROM sessions JOIN users ON users.id = sessions.userId
-            WHERE sessions.tokenHash = ? AND sessions.expires > ?
+            WHERE sessions.tokenHash = ? AND sessions.expires > ? AND suspendedAt IS NULL
             """,
             (hash_token(session or ""), int(time.time())),
         ).fetchone()

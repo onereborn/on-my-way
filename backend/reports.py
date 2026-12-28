@@ -61,6 +61,7 @@ def email_report(sender: str, report: Report, found: bool):
         text += "Nobody has that username at the moment.\n"
     if report.details:
         text += f"\nWhat they said:\n{report.details}\n"
+    text += "\nTo see every report or suspend someone, run backend/see_reports.py\n"
     try:
         send_email(get_setting("EMAIL_ADDRESS"), f"Report about {report.username}", text)
     except OSError as error:

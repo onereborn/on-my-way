@@ -1,14 +1,12 @@
-import hmac
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Response
 
 from database import connect
-from settings import get_setting
+from owner import check_key
 
 router = APIRouter()
 
@@ -30,14 +28,8 @@ def copy_database() -> bytes:
         return file.read_bytes()
 
 
-# Off unless BACKUP_KEY is set
-@router.get("/api/backup", include_in_schema=False)
-def get_backup(key: Annotated[str, Header(alias="X-Backup-Key")] = ""):
-    right_key = get_setting("BACKUP_KEY")
-    if len(right_key) < 32:
-        raise HTTPException(status_code=404, detail="Not Found")
-    if not hmac.compare_digest(key.encode(), right_key.encode()):
-        raise HTTPException(status_code=403, detail="That key is wrong")
+@router.get("/api/backup", include_in_schema=False, dependencies=[Depends(check_key)])
+def get_backup():
     return Response(
         copy_database(),
         media_type="application/octet-stream",
