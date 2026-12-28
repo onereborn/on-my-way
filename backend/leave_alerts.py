@@ -48,7 +48,10 @@ class Trip:
     def get_details(self) -> tuple:
         spot = self.leave_from and tuple(round(number, 3) for number in self.leave_from)
         names = ("start", "lat", "lng", "travelMinutes")
-        return (*(self.event[name] for name in names), self.get_setting("travel"), spot)
+        return (*(self.event[name] for name in names), self.get_mode(), spot)
+
+    def get_mode(self) -> str:
+        return self.event["travel"] or self.get_setting("travel")
 
     def get_setting(self, name: str):
         usual = {"travel": "walk", "alertMinutes": 10, "clock": "12"}
@@ -212,9 +215,7 @@ def make_plan(trip: Trip, old: Plan | None) -> Plan:
     if trip.leave_from and event["lat"] is not None:
         place = (event["lat"], event["lng"])
         try:
-            route = get_my_route(
-                trip.user, trip.leave_from, place, trip.get_setting("travel"), trip.start
-            )
+            route = get_my_route(trip.user, trip.leave_from, place, trip.get_mode(), trip.start)
             minutes = route["minutes"]
         except HTTPException:
             worked = False

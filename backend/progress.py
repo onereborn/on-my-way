@@ -35,7 +35,7 @@ class Report(BaseModel):
     lng: float = Field(ge=-180, le=180)
     # Meters. None if it's not their real location
     accuracy: float | None = Field(default=None, ge=0)
-    mode: TravelMode = "walk"
+    mode: TravelMode | None = None  # None = the event's own, or walking
     left: bool | None = None  # False undoes it
 
 
@@ -231,6 +231,7 @@ def report_progress(event_id: str, report: Report, user: CurrentUser):
         raise HTTPException(status_code=400, detail="This event has no spot on the map")
 
     report.now = now = report.now.replace(second=0, microsecond=0)
+    report.mode = report.mode or event["travel"] or "walk"
     here, place = (report.lat, report.lng), (event["lat"], event["lng"])
     start = datetime.fromisoformat(event["start"])
     if report.accuracy is not None and report.accuracy > 1000:
