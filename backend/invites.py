@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from accounts import CurrentUser
 from database import connect
 from friends import find_friends, find_person, get_status, to_person
+from news import add_changes, add_news
 
 router = APIRouter()
 
@@ -102,6 +103,7 @@ create_table()
 
 # Cleans up after events are deleted
 def tidy_invites(db: sqlite3.Connection):
+    add_changes(db, "hostEventId NOT IN (SELECT id FROM events)", {})
     db.execute(
         """
         DELETE FROM events
@@ -188,7 +190,9 @@ def add_invites(
     friend_ids = find_friends(db, host_id, usernames)
     pairs = [(event_id, friend_id) for event_id in event_ids for friend_id in friend_ids]
     # Keeps existing answers
-    db.executemany("INSERT OR IGNORE INTO invites (eventId, userId) VALUES (?, ?)", pairs)
+    add = "INSERT OR IGNORE INTO invites (eventId, userId) VALUES (?, ?)"
+    new = [pair for pair in pairs if db.execute(add, pair).rowcount]
+    add_news(db, "invites", [(friend_id, event_id) for event_id, friend_id in new])
     db.executemany("DELETE FROM removedGuests WHERE eventId = ? AND userId = ?", pairs)
 
 
@@ -211,6 +215,7 @@ def answer_invite(db: sqlite3.Connection, event_id: str, user_id: str, answer: s
 
 
 def change_event(db: sqlite3.Connection, event_id: str, changes: dict):
+    add_changes(db, "hostEventId = :event", {"event": event_id})
     columns = ", ".join(f'"{name}" = :{name}' for name in changes)
     db.execute(f"UPDATE events SET {columns} WHERE id = :id", {**changes, "id": event_id})
     # Update guests' copies too
