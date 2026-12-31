@@ -29,6 +29,7 @@ CHOICES = {
     "invites": False,
     "friendRequests": False,
     "changes": False,
+    "deadlines": False,
 }
 
 
@@ -79,6 +80,7 @@ class TurnOn(DeviceNow):
     invites: bool = False
     friendRequests: bool = False
     changes: bool = False  # When an event they're going to is changed or cancelled
+    deadlines: bool = False
 
     @model_validator(mode="after")
     def check_choices(self):
@@ -104,13 +106,14 @@ def create_table():
                 addedAt INTEGER NOT NULL,
                 invites INTEGER NOT NULL DEFAULT 0,
                 friendRequests INTEGER NOT NULL DEFAULT 0,
-                changes INTEGER NOT NULL DEFAULT 0
+                changes INTEGER NOT NULL DEFAULT 0,
+                deadlines INTEGER NOT NULL DEFAULT 0
             )
             """
         )
         # Columns added later
         columns = [row["name"] for row in db.execute("PRAGMA table_info(notificationDevices)")]
-        for column in ("invites", "friendRequests", "changes"):
+        for column in ("invites", "friendRequests", "changes", "deadlines"):
             if column not in columns:
                 db.execute(
                     f"ALTER TABLE notificationDevices ADD COLUMN {column} "
@@ -165,8 +168,8 @@ def turn_on(device: TurnOn, user: CurrentUser, session: SessionCookie = None):
             """
             INSERT OR REPLACE INTO notificationDevices
                 (endpoint, userId, tokenHash, p256dh, auth, zone, early, leaveNow,
-                invites, friendRequests, changes, addedAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                invites, friendRequests, changes, deadlines, addedAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 device.endpoint,
@@ -180,6 +183,7 @@ def turn_on(device: TurnOn, user: CurrentUser, session: SessionCookie = None):
                 device.invites,
                 device.friendRequests,
                 device.changes,
+                device.deadlines,
                 int(time.time()),
             ),
         )

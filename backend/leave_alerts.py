@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException
 
 from accounts import to_user
-from alerts import deliver, get_now, shorten, write_time
+from alerts import deliver, get_now, shorten, write_length, write_time
 from database import connect
 from ways import Spot, get_my_route
 
@@ -185,11 +185,6 @@ def get_kind(trip: Trip, plan: Plan) -> str | None:
     if trip.now >= leave_at - timedelta(minutes=trip.get_setting("alertMinutes")):
         return "early"
     return None
-
-
-def write_length(minutes: int) -> str:
-    hours, minutes = divmod(minutes, 60)
-    return f"{hours} h {minutes} min" if hours else f"{minutes} min"
 
 
 def make_message(trip: Trip, plan: Plan, kind: str) -> dict:

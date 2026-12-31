@@ -18,7 +18,7 @@ LEFT_OUT = (
 )
 YES_OR_NO = {
     "skipped", "done", "saidLeft",
-    "early", "leaveNow", "invites", "friendRequests", "changes",
+    "early", "leaveNow", "invites", "friendRequests", "changes", "deadlines",
 }
 TIMES = {"checkedAt", "addedAt", "expires", "sentAt"}  # Saved as seconds since 1970
 
@@ -314,7 +314,7 @@ def list_devices(db: sqlite3.Connection, me: str) -> dict:
             db,
             me,
             """
-            SELECT zone, early, leaveNow, invites, friendRequests, changes, addedAt
+            SELECT zone, early, leaveNow, invites, friendRequests, changes, deadlines, addedAt
             FROM notificationDevices WHERE userId = :me
             """,
         ),
@@ -330,9 +330,10 @@ def list_devices(db: sqlite3.Connection, me: str) -> dict:
             db,
             me,
             """
-            SELECT title AS event, eventStart, kind
+            SELECT COALESCE(events.title, deadlines.title) AS event, eventStart, kind
             FROM sentNotifications
             LEFT JOIN events ON events.userId = :me AND eventId IN (events.id, hostEventId)
+            LEFT JOIN deadlines ON deadlines.id = eventId
             WHERE sentNotifications.userId = :me ORDER BY eventStart
             """,
         ),
