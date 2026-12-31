@@ -48,6 +48,13 @@ def write_time(at: datetime, clock: str) -> str:
     return f"{at.hour % 12 or 12}:{at:%M} {at:%p}"
 
 
+def write_length(minutes: int) -> str:
+    hours, minutes = divmod(minutes, 60)
+    if not hours:
+        return f"{minutes} min"
+    return f"{hours} h {minutes} min" if minutes else f"{hours} h"
+
+
 def shorten(text: str) -> str:
     return text if len(text) <= 80 else f"{text[:79].rstrip()}…"
 

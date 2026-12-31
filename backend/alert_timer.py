@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from alerts import log
 from database import connect
+from deadline_alerts import send_deadlines
 from leave_alerts import check_everyone
 from news_alerts import send_news
 
@@ -52,7 +53,7 @@ def is_my_turn() -> bool:
 
 def keep_checking(stop: Event):
     while not stop.wait(CHECK_EVERY):
-        for check in (check_everyone, send_news):
+        for check in (check_everyone, send_news, send_deadlines):
             try:
                 if is_my_turn():
                     check()
