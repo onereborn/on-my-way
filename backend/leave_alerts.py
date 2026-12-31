@@ -1,26 +1,19 @@
 # Works out when people have to leave, and tells the phones that asked to know
-import logging
 import sqlite3
 import time
 from collections import defaultdict
-from contextlib import asynccontextmanager, closing
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from threading import Event, Thread
-from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
 from accounts import to_user
+from alerts import deliver, get_now, shorten, write_time
 from database import connect
-from notifications import notify
-from push import DeviceGone, PushError
 from ways import Spot, get_my_route
 
-CHECK_EVERY = 20  # Seconds
 LONGEST_CHECK = 15  # Seconds, so slow directions can't hold up other people's alerts
-OWNER_GONE = 120  # Seconds
 
 LOOK_AHEAD = timedelta(hours=12)
 LATE = timedelta(minutes=10)
@@ -29,9 +22,6 @@ SEEN_LATELY = timedelta(hours=1)
 CHECK_AGAIN = timedelta(minutes=10)  # Min time between checks of the same trip
 TRY_AGAIN = timedelta(minutes=5)  # After directions didn't work
 KEEP_TRYING = 10 * 60  # Seconds, if their phone is off when it's time to leave
-
-THIS_COPY = str(uuid4())
-log = logging.getLogger("uvicorn.error")
 
 
 @dataclass
@@ -67,57 +57,6 @@ class Plan:
 
 
 plans: dict[tuple, Plan] = {}
-
-
-def create_tables():
-    with closing(connect()) as db, db:
-        db.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sentNotifications (
-                endpoint TEXT NOT NULL,
-                eventId TEXT NOT NULL,
-                eventStart TEXT NOT NULL,
-                kind TEXT NOT NULL,
-                userId TEXT NOT NULL,
-                PRIMARY KEY (endpoint, eventId, eventStart, kind)
-            )
-            """
-        )
-        # Which running copy of the back end sends them
-        db.execute(
-            """
-            CREATE TABLE IF NOT EXISTS alertOwner (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                copy TEXT NOT NULL,
-                seenAt INTEGER NOT NULL
-            )
-            """
-        )
-
-
-create_tables()
-
-
-def take_over():
-    with closing(connect()) as db, db:
-        db.execute(
-            "INSERT OR REPLACE INTO alertOwner VALUES (1, ?, ?)", (THIS_COPY, int(time.time()))
-        )
-
-
-# The host keeps the last version running for a while, so only the newest copy sends.
-# An older one carries on if the newest stops
-def is_my_turn() -> bool:
-    now = int(time.time())
-    with closing(connect()) as db, db:
-        return db.execute(
-            "UPDATE alertOwner SET copy = ?1, seenAt = ?2 WHERE copy = ?1 OR seenAt < ?3",
-            (THIS_COPY, now, now - OWNER_GONE),
-        ).rowcount == 1
-
-
-def get_now(zone: str) -> datetime:
-    return datetime.now(ZoneInfo(zone)).replace(tzinfo=None, second=0, microsecond=0)
 
 
 def get_end(event: sqlite3.Row) -> datetime:
@@ -248,19 +187,9 @@ def get_kind(trip: Trip, plan: Plan) -> str | None:
     return None
 
 
-def write_time(at: datetime, clock: str) -> str:
-    if clock == "24":
-        return f"{at:%H:%M}"
-    return f"{at.hour % 12 or 12}:{at:%M} {at:%p}"
-
-
 def write_length(minutes: int) -> str:
     hours, minutes = divmod(minutes, 60)
     return f"{hours} h {minutes} min" if hours else f"{minutes} min"
-
-
-def shorten(text: str) -> str:
-    return text if len(text) <= 80 else f"{text[:79].rstrip()}…"
 
 
 def make_message(trip: Trip, plan: Plan, kind: str) -> dict:
@@ -289,35 +218,6 @@ def make_message(trip: Trip, plan: Plan, kind: str) -> dict:
     }
 
 
-# False if it was already sent
-def mark_sent(sent: tuple, now: datetime) -> bool:
-    with closing(connect()) as db, db:
-        is_new = db.execute(
-            """
-            INSERT OR IGNORE INTO sentNotifications (endpoint, eventId, eventStart, kind, userId)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            sent,
-        ).rowcount == 1
-        if is_new:
-            db.execute(
-                "DELETE FROM sentNotifications WHERE userId = ? AND eventStart < ?",
-                (sent[-1], (now - timedelta(days=2)).isoformat(timespec="minutes")),
-            )
-    return is_new
-
-
-def forget_sent(sent: tuple):
-    with closing(connect()) as db, db:
-        db.execute(
-            """
-            DELETE FROM sentNotifications
-            WHERE endpoint = ? AND eventId = ? AND eventStart = ? AND kind = ? AND userId = ?
-            """,
-            sent,
-        )
-
-
 def send_alerts(trip: Trip, plan: Plan):
     kind = get_kind(trip, plan)
     if kind is None:
@@ -328,16 +228,8 @@ def send_alerts(trip: Trip, plan: Plan):
     message = make_message(trip, plan, kind)
     for device in trip.devices:
         sent = (device["endpoint"], trip.event["id"], trip.event["start"], kind, device["userId"])
-        if not device[kind] or not mark_sent(sent, trip.now):
-            continue
-        try:
-            notify(device, message, keep_for)
-        except DeviceGone:
-            pass
-        except PushError as error:
-            log.warning("A notification wasn't sent. %s", error)
-            if error.try_again:
-                forget_sent(sent)
+        if device[kind]:
+            deliver(device, sent, trip.now, message, keep_for)
 
 
 def check_everyone():
@@ -359,21 +251,3 @@ def check_everyone():
             break
         plans[trip.key] = make_plan(trip, plans.get(trip.key))
         send_alerts(trip, plans[trip.key])
-
-
-def keep_checking(stop: Event):
-    while not stop.wait(CHECK_EVERY):
-        try:
-            if is_my_turn():
-                check_everyone()
-        except Exception:
-            log.exception("Couldn't check who has to leave")
-
-
-@asynccontextmanager
-async def run_alerts(app):
-    take_over()
-    stop = Event()
-    Thread(target=keep_checking, args=(stop,), daemon=True).start()
-    yield
-    stop.set()

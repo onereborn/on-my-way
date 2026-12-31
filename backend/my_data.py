@@ -16,7 +16,10 @@ LEFT_OUT = (
     "Your password, login codes and private links aren't in this file, in case someone else "
     "opens it. Neither are things other people have done, like blocking or reporting someone."
 )
-YES_OR_NO = {"skipped", "done", "saidLeft", "early", "leaveNow"}
+YES_OR_NO = {
+    "skipped", "done", "saidLeft",
+    "early", "leaveNow", "invites", "friendRequests", "changes",
+}
 TIMES = {"checkedAt", "addedAt", "expires", "sentAt"}  # Saved as seconds since 1970
 
 
@@ -310,14 +313,26 @@ def list_devices(db: sqlite3.Connection, me: str) -> dict:
         "notificationDevices": find(
             db,
             me,
-            "SELECT zone, early, leaveNow, addedAt FROM notificationDevices WHERE userId = :me",
+            """
+            SELECT zone, early, leaveNow, invites, friendRequests, changes, addedAt
+            FROM notificationDevices WHERE userId = :me
+            """,
+        ),
+        "notificationsWaiting": find(
+            db,
+            me,
+            """
+            SELECT kind, title, place, start, "end", skipped, addedAt
+            FROM news WHERE userId = :me ORDER BY addedAt
+            """,
         ),
         "notificationsSent": find(
             db,
             me,
             """
             SELECT title AS event, eventStart, kind
-            FROM sentNotifications LEFT JOIN events ON events.id = eventId
+            FROM sentNotifications
+            LEFT JOIN events ON events.userId = :me AND eventId IN (events.id, hostEventId)
             WHERE sentNotifications.userId = :me ORDER BY eventStart
             """,
         ),

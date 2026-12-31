@@ -6,6 +6,7 @@ from pydantic import BaseModel, model_validator
 
 from accounts import CurrentUser
 from database import connect
+from news import add_changes
 
 router = APIRouter()
 
@@ -64,6 +65,16 @@ def skip_weeks(weeks: SkipWeeks, user: CurrentUser):
             """,
             values,
         ).rowcount
+        add_changes(
+            db,
+            """
+            skipped != :skip AND hostEventId IN (
+                SELECT id FROM events
+                WHERE userId = :me AND seriesId IS NOT NULL AND skipped = :skip
+            )
+            """,
+            values,
+        )
         # Guests' copies too
         db.execute(
             """

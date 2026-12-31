@@ -23,6 +23,13 @@ router = APIRouter()
 
 MOST_DEVICES = 10  # Per person
 NEW_FOR = 10 * 60  # Seconds
+CHOICES = {
+    "early": True,
+    "leaveNow": True,
+    "invites": False,
+    "friendRequests": False,
+    "changes": False,
+}
 
 
 # For a few seconds, Google can say that a new device is gone
@@ -69,10 +76,13 @@ class TurnOn(DeviceNow):
     keys: Keys
     early: bool = True  # alertMinutes before they have to leave
     leaveNow: bool = True  # When they have to leave
+    invites: bool = False
+    friendRequests: bool = False
+    changes: bool = False  # When an event they're going to is changed or cancelled
 
     @model_validator(mode="after")
     def check_choices(self):
-        if not self.early and not self.leaveNow:
+        if not any(getattr(self, choice) for choice in CHOICES):
             raise ValueError("Pick at least one, or turn notifications off")
         return self
 
@@ -91,10 +101,21 @@ def create_table():
                 zone TEXT NOT NULL,
                 early INTEGER NOT NULL,
                 leaveNow INTEGER NOT NULL,
-                addedAt INTEGER NOT NULL
+                addedAt INTEGER NOT NULL,
+                invites INTEGER NOT NULL DEFAULT 0,
+                friendRequests INTEGER NOT NULL DEFAULT 0,
+                changes INTEGER NOT NULL DEFAULT 0
             )
             """
         )
+        # Columns added later
+        columns = [row["name"] for row in db.execute("PRAGMA table_info(notificationDevices)")]
+        for column in ("invites", "friendRequests", "changes"):
+            if column not in columns:
+                db.execute(
+                    f"ALTER TABLE notificationDevices ADD COLUMN {column} "
+                    "INTEGER NOT NULL DEFAULT 0"
+                )
 
 
 create_table()
@@ -102,8 +123,8 @@ create_table()
 
 def to_choices(device: sqlite3.Row | None) -> dict:
     if device is None:
-        return {"on": False, "early": True, "leaveNow": True}
-    return {"on": True, "early": bool(device["early"]), "leaveNow": bool(device["leaveNow"])}
+        return {"on": False, **CHOICES}
+    return {"on": True, **{choice: bool(device[choice]) for choice in CHOICES}}
 
 
 def get_device(db: sqlite3.Connection, endpoint: str, user_id: str) -> sqlite3.Row | None:
@@ -143,8 +164,9 @@ def turn_on(device: TurnOn, user: CurrentUser, session: SessionCookie = None):
         db.execute(
             """
             INSERT OR REPLACE INTO notificationDevices
-                (endpoint, userId, tokenHash, p256dh, auth, zone, early, leaveNow, addedAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (endpoint, userId, tokenHash, p256dh, auth, zone, early, leaveNow,
+                invites, friendRequests, changes, addedAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 device.endpoint,
@@ -155,6 +177,9 @@ def turn_on(device: TurnOn, user: CurrentUser, session: SessionCookie = None):
                 device.zone,
                 device.early,
                 device.leaveNow,
+                device.invites,
+                device.friendRequests,
+                device.changes,
                 int(time.time()),
             ),
         )
@@ -208,7 +233,7 @@ def send_test(device: Device, user: CurrentUser):
         raise HTTPException(status_code=404, detail="Notifications are off on this device")
     message = {
         "title": "Notifications are on",
-        "body": "You'll get one like this when it's time to leave.",
+        "body": "They'll look like this one.",
         "tag": "test",
         "kind": "test",
         "eventId": None,

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from accounts import CurrentUser, to_picture
 from database import connect
+from news import add_news
 
 router = APIRouter()
 
@@ -116,7 +117,9 @@ def cut_ties(db: sqlite3.Connection, my_id: str, their_id: str) -> bool:
         db.execute("DELETE FROM selectedFriends WHERE friendId = ? AND userId = ?", ids)
         groups = "(SELECT id FROM friendGroups WHERE userId = ?)"
         db.execute(f"DELETE FROM groupMembers WHERE friendId = ? AND groupId IN {groups}", ids)
+        db.execute("DELETE FROM news WHERE userId = ? AND aboutId = ?", ids)
         hosted = "(SELECT id FROM events WHERE userId = ?)"
+        db.execute(f"DELETE FROM news WHERE userId = ? AND aboutId IN {hosted}", ids)
         for table in ("invites", "updates", "meetStarts", "lifts"):
             db.execute(f"DELETE FROM {table} WHERE userId = ? AND eventId IN {hosted}", ids)
         db.execute(f"DELETE FROM events WHERE userId = ? AND hostEventId IN {hosted}", ids)
@@ -215,6 +218,7 @@ def add_friend(request: FriendRequest, user: VerifiedUser):
                 status_code=409,
                 detail="You're already friends" if friends else "You've already asked them",
             )
+        add_news(db, "friendRequests", [(person["id"], user["id"])])
         return to_person(person, "sent")
 
 

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_v
 
 from accounts import CurrentUser, MaybeUser
 from accounts import router as accounts_router
+from alert_timer import run_alerts
 from backup import router as backup_router
 from blocks import router as blocks_router
 from calendar_link import router as calendar_link_router
@@ -20,7 +21,6 @@ from friends import router as friends_router
 from groups import router as groups_router
 from invites import change_event, tidy_invites
 from invites import router as invites_router
-from leave_alerts import run_alerts
 from lifts import router as lifts_router
 from links import router as links_router
 from meet import router as meet_router
